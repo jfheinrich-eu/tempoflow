@@ -1,0 +1,54 @@
+# VST3 0.1.0 publication checklist
+
+Status: accepted candidate, not published. Preparation only; no release
+authorization is implied by closing the MVP implementation milestone.
+
+## Baseline evidence
+
+- Verified source: `3826ce5f0272c213663f0b6a626ebed72fd29e24`.
+- Verification document merged in PR #50; see
+  [release verification](release-verification-0.1.0.md).
+- Current remote main observed on 2026-12-26:
+  `a3639f3e2cc9a16fb2d53954e530909d8d1efd97` (PR #51).
+  Compared with the verification documentation branch
+  `e870dd3d05cbca567b14b787884ba3d74868f7b6`, the only changed
+  file is `.github/workflows/codeql.yml` (CodeQL action pin update).
+  No plug-in implementation or installer source changed.
+- Current main CI, CodeQL and coverage runs succeeded:
+  [CI](https://github.com/jfheinrich-eu/tempoflow/actions/runs/51852147309),
+  [CodeQL](https://github.com/jfheinrich-eu/tempoflow/actions/runs/51852147322),
+  [coverage](https://github.com/jfheinrich-eu/tempoflow/actions/runs/51852147335).
+- Local existing `build/windows-x64-release/package/TempoFlow-0.1.0-windows-x64.exe`
+  SHA-256 observed 2026-12-26:
+  `DC69E2956B3C2AF208835A51A643C5DA234B22082D6A5381D274B93113A66127`.
+  Matches the accepted clean-VM installer exactly.
+- Historical acceptance: 8/8 Debug and Release CTest, 47/47 Steinberg
+  Validator and complete documented Cubase matrix; clean Windows 11 VM
+  with Cubase Elements 15.0.40 passed install/uninstall. These are
+  historical measurements, not newly executed host tests.
+- GitHub Releases was empty at the time of this check. Do not substitute
+  the differently hashed installed per-user binary for this artifact.
+
+## Release decision
+
+- [x] Record exact tested revision and installer hash.
+- [x] Reconcile accepted implementation and readiness; issues #17/#24
+  closed after #29 and PR #50. Milestone 1 is closed.
+- [x] Preserve #45 as a known, accepted, non-blocking MVP limitation.
+  It is blocking for 0.2.0; see [quality gates](vst3-0.2.0-quality-gates.md).
+- [x] Refer to [third-party notices](../THIRD_PARTY_NOTICES.md) and
+  [license](../LICENSE); installer notice verification is documented
+  in the historical evidence.
+- [ ] Review current dependency assessment with the maintainer; the
+  accepted 9.0.2 artifact does not contain later JUCE hardening.
+- [ ] Obtain explicit choice whether to publish 0.1.0 as an experimental
+  Cubase-validated MVP or supersede it with a later candidate.
+- [ ] If publication approved, confirm immutable tag target, release
+  text, asset and SHA-256, license/corresponding source availability,
+  known limitation and platform support. Do not rebuild or change the
+  acceptance hash without new verification.
+- [ ] Verify actual GitHub release and asset hash after publication.
+
+Public release notes must not claim Element validation, custom editor,
+MIDI input/output, editable/importable user presets, or Internal mode in
+0.1.0. macOS is an unsigned build target, not a validated distribution.

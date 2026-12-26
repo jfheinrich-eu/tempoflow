@@ -37,6 +37,8 @@ TempoFlow is in pre-alpha development. The preset specification, JSON Schema, se
 
 Do not use the current repository as a production plug-in or depend on API stability.
 
+The 0.1.0 candidate is accepted but not published. See [publication checklist](docs/vst3-0.1.0-publication-checklist.md). The planned VST3 0.2.0 target adds Cubase and Element qualification, MIDI, editable presets and an editor. See [engineering and acceptance gates](docs/vst3-0.2.0-quality-gates.md) and [JUCE dependency assessment](docs/juce-security-assessment-0.2.0.md). No new host support or feature is claimed until verified.
+
 ## Architecture
 
 ```text
