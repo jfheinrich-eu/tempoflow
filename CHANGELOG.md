@@ -7,6 +7,7 @@ All notable changes to TempoFlow will be documented here. The format follows [Ke
 ### Changed
 
 - Clarified preset slot sentinels, typed size calculations, calendar constants, limit diagnostics, and shared test fixtures without changing existing contracts.
+- Restored automatic pull request path labeling through the trusted default-branch workflow, without relaxing the public-repository event policy.
 
 - Centralized musical timing invariants and named click, preset validation, file-read, and CLI constants without intended behavior changes.
 
