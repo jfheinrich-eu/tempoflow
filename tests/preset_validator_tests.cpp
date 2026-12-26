@@ -1,6 +1,7 @@
 #include "preset/PresetFileIO.h"
 #include "preset/PresetValidator.h"
 
+#include <algorithm>
 #include <iostream>
 #include <string_view>
 #include <vector>
@@ -52,6 +53,19 @@ bool expectInvalid(const juce::String &json, std::string_view name)
         return true;
 
     std::cerr << name << " should be invalid\n";
+    return false;
+}
+
+auto expectInvalidWithError(const juce::String &json, std::string_view name, const juce::String &expectedError) -> bool
+{
+    const auto result = tempoflow::preset::validatePresetJson(json);
+    if (!result.isValid() &&
+        std::find(result.errors.begin(), result.errors.end(), expectedError) != result.errors.end())
+    {
+        return true;
+    }
+
+    std::cerr << name << " should report: " << expectedError << '\n';
     return false;
 }
 
@@ -138,7 +152,8 @@ bool expectOversizedFileRejected()
         return false;
     }
 
-    if (!tempoflow::preset::readPresetFileBounded(preset).isValid())
+    const auto readResult = tempoflow::preset::readPresetFileBounded(preset);
+    if (!readResult.isValid() && readResult.error == "exceeds the 1 MiB size limit")
         return true;
 
     std::cerr << "oversized file should be rejected during bounded read\n";
@@ -171,7 +186,10 @@ bool expectDirectoryDepthLimit()
     }
 
     const auto collection = tempoflow::preset::collectPresetFiles({temporaryDirectory.get()});
-    if (!collection.isValid() && collection.files.size() == 1 && collection.files.front() == boundaryPreset)
+    if (!collection.isValid() && collection.files.size() == 1 && collection.files.front() == boundaryPreset &&
+        std::any_of(collection.errors.begin(), collection.errors.end(), [](const juce::String &error) -> bool {
+            return error.endsWith("exceeds the 16-level directory depth limit");
+        }))
         return true;
 
     std::cerr << "directory traversal beyond the depth limit should be rejected\n";
@@ -192,7 +210,9 @@ bool expectPresetFileCountLimit()
     }
 
     const auto collection = tempoflow::preset::collectPresetFiles({temporaryDirectory.get()});
-    if (!collection.isValid() && collection.files.size() == tempoflow::preset::maximumPresetFileCount)
+    if (!collection.isValid() && collection.files.size() == tempoflow::preset::maximumPresetFileCount &&
+        std::find(collection.errors.begin(), collection.errors.end(), "Preset discovery exceeds the 1024-file limit") !=
+            collection.errors.end())
         return true;
 
     std::cerr << "preset discovery beyond the file-count limit should be rejected\n";
@@ -224,7 +244,9 @@ bool expectCumulativePresetSizeLimit()
     }
 
     const auto collection = tempoflow::preset::collectPresetFiles({temporaryDirectory.get()});
-    if (!collection.isValid() && collection.files.size() == static_cast<std::size_t>(fileCount - 1))
+    if (!collection.isValid() && collection.files.size() == static_cast<std::size_t>(fileCount - 1) &&
+        std::find(collection.errors.begin(), collection.errors.end(),
+                  "Preset discovery exceeds the 16 MiB cumulative size limit") != collection.errors.end())
         return true;
 
     std::cerr << "preset discovery beyond the cumulative-size limit should be rejected\n";
@@ -311,16 +333,18 @@ int main()
     passed &= expectValid(validPreset.replace("\"bpm\": 120", "\"bpm\": 20"), "minimum supported preset tempo");
     passed &= expectValid(validPreset.replace("\"bpm\": 120", "\"bpm\": 300"), "maximum supported preset tempo");
     passed &= expectInvalid(validPreset.replace("\"bpm\": 120", "\"bpm\": 19.99"), "tempo below minimum");
-    passed &= expectInvalid(validPreset.replace("\"bpm\": 120", "\"bpm\": 301"), "out-of-range tempo");
+    passed &= expectInvalidWithError(validPreset.replace("\"bpm\": 120", "\"bpm\": 301"), "out-of-range tempo",
+                                     "tempo.bpm must be a finite number from 20 through 300");
     passed &= expectValid(validPreset.replace("\"denominator\": 4", "\"denominator\": 2"), "half-note meter");
     passed &= expectValid(validPreset.replace("\"denominator\": 4", "\"denominator\": 8"), "eighth-note meter");
     passed &= expectValid(validPreset.replace("\"denominator\": 4", "\"denominator\": 16"), "sixteenth-note meter");
-    passed &= expectInvalid(validPreset.replace("\"denominator\": 4", "\"denominator\": 3"), "unsupported meter");
+    passed &= expectInvalidWithError(validPreset.replace("\"denominator\": 4", "\"denominator\": 3"),
+                                     "unsupported meter", "meter.denominator must be 2, 4, 8, or 16");
     passed &= expectInvalid(validPreset.replace("\"volume\": 0.8", "\"volume\": 1.1"), "out-of-range volume");
     passed &= expectInvalid(validPreset.replace("\"schemaVersion\": \"1.0.0\"", "\"schemaVersion\": \"2.0.0\""),
                             "unsupported schema major version");
-    passed &=
-        expectInvalid(validPreset.replace("\"partsPerBeat\": 1", "\"partsPerBeat\": 3"), "inconsistent subdivision");
+    passed &= expectInvalidWithError(validPreset.replace("\"partsPerBeat\": 1", "\"partsPerBeat\": 3"),
+                                     "inconsistent subdivision", "subdivision must be none/1 or triplet/3");
     passed &= expectInvalid(validPreset.replace("\"partsPerBeat\": 1", "\"partsPerBeat\": 2147483649"),
                             "32-bit subdivision overflow");
     passed &= expectInvalid(validPreset.replace("\"partsPerBeat\": 1", "\"partsPerBeat\": 9223372036854775807"),
@@ -340,6 +364,10 @@ int main()
         "non-string metadata tag");
     passed &= expectInvalid(validCompleteMetadataPreset.replace("2024-02-29T12:34:56Z", "2023-02-29T12:34:56Z"),
                             "invalid metadata calendar date");
+    passed &= expectInvalid(validCompleteMetadataPreset.replace("2024-02-29T12:34:56Z", "1900-02-29T12:34:56Z"),
+                            "Gregorian century exception");
+    passed &= expectValid(validCompleteMetadataPreset.replace("2024-02-29T12:34:56Z", "2000-02-29T12:34:56Z"),
+                          "Gregorian leap-century exception");
     passed &= expectInvalid(validCompleteMetadataPreset.replace("2024-02-29T12:34:56Z", "2024-02-29T12:34:56"),
                             "metadata timestamp without offset");
     passed &= expectInvalid(
@@ -371,25 +399,28 @@ int main()
     passed &=
         expectInvalid(validPreset.replace("\"mode\": \"host\"", "\"futureMode\": \"host\""), "missing playback mode");
     passed &= expectInvalid("{ invalid JSON", "malformed JSON");
-    passed &= expectInvalid(juce::String::repeatedString("x", 1024 * 1024 + 1), "oversized preset");
+    constexpr int expectedMaximumPresetBytes = 1'048'576;
+    passed &= expectInvalidWithError(juce::String::repeatedString("x", expectedMaximumPresetBytes + 1),
+                                     "oversized preset", "Preset exceeds the 1 MiB size limit");
     passed &= expectValid(
         addRootProperty(validPreset, "nested", createNestedArray(tempoflow::preset::maximumJsonNestingDepth - 1)),
         "maximum JSON nesting depth");
-    passed &= expectInvalid(
+    passed &= expectInvalidWithError(
         addRootProperty(validPreset, "nested", createNestedArray(tempoflow::preset::maximumJsonNestingDepth)),
-        "excessive JSON nesting depth");
+        "excessive JSON nesting depth", "JSON exceeds the 32-level nesting limit");
     passed &= expectValid(
         addRootProperty(validPreset, "extensionArray", createArray(tempoflow::preset::maximumJsonArrayElements)),
         "maximum JSON array length");
-    passed &= expectInvalid(
+    passed &= expectInvalidWithError(
         addRootProperty(validPreset, "extensionArray", createArray(tempoflow::preset::maximumJsonArrayElements + 1)),
-        "excessive JSON array length");
+        "excessive JSON array length", "JSON array exceeds the 4096-element limit");
     passed &= expectValid(addRootProperty(validPreset, "extensionObject",
                                           createObject(tempoflow::preset::maximumJsonPropertiesPerObject)),
                           "maximum JSON object property count");
-    passed &= expectInvalid(addRootProperty(validPreset, "extensionObject",
-                                            createObject(tempoflow::preset::maximumJsonPropertiesPerObject + 1)),
-                            "excessive JSON object property count");
+    passed &=
+        expectInvalidWithError(addRootProperty(validPreset, "extensionObject",
+                                               createObject(tempoflow::preset::maximumJsonPropertiesPerObject + 1)),
+                               "excessive JSON object property count", "JSON object exceeds the 256-property limit");
 
     passed &= expectBoundedFileRead();
     passed &= expectOversizedFileRejected();

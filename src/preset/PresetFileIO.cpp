@@ -21,7 +21,8 @@ namespace tempoflow::preset
 {
 namespace
 {
-constexpr std::size_t readBufferSizeBytes = 64 * 1024;
+constexpr std::size_t readBufferSizeKiB = 64;
+constexpr std::size_t readBufferSizeBytes = readBufferSizeKiB * static_cast<std::size_t>(bytesPerKibibyte);
 
 struct PendingDirectory
 {
@@ -116,7 +117,8 @@ PresetFileCollection collectPresetFiles(const std::vector<juce::File> &inputs)
 
         if (collection.files.size() >= maximumPresetFileCount)
         {
-            collection.errors.push_back("Preset discovery exceeds the 1024-file limit");
+            collection.errors.push_back("Preset discovery exceeds the " + juce::String(maximumPresetFileCount) +
+                                        "-file limit");
             resourceLimitReached = true;
             return;
         }
@@ -124,13 +126,14 @@ PresetFileCollection collectPresetFiles(const std::vector<juce::File> &inputs)
         const auto size = file.getSize();
         if (size < 0 || size > maximumPresetFileSizeBytes)
         {
-            appendError(collection, file, "exceeds the 1 MiB size limit");
+            appendError(collection, file, "exceeds the " + juce::String(maximumPresetFileSizeMiB) + " MiB size limit");
             return;
         }
 
         if (reportedTotalBytes > maximumTotalPresetBytes - size)
         {
-            collection.errors.push_back("Preset discovery exceeds the 16 MiB cumulative size limit");
+            collection.errors.push_back("Preset discovery exceeds the " + juce::String(maximumTotalPresetMiB) +
+                                        " MiB cumulative size limit");
             resourceLimitReached = true;
             return;
         }
@@ -175,7 +178,8 @@ PresetFileCollection collectPresetFiles(const std::vector<juce::File> &inputs)
         {
             if (++scannedEntries > maximumScannedDirectoryEntries)
             {
-                collection.errors.push_back("Preset discovery exceeds the 10000-entry scan limit");
+                collection.errors.push_back("Preset discovery exceeds the " +
+                                            juce::String(maximumScannedDirectoryEntries) + "-entry scan limit");
                 resourceLimitReached = true;
                 break;
             }
@@ -191,7 +195,9 @@ PresetFileCollection collectPresetFiles(const std::vector<juce::File> &inputs)
             {
                 if (pending.depth >= maximumPresetDirectoryDepth)
                 {
-                    appendError(collection, file, "exceeds the 16-level directory depth limit");
+                    appendError(collection, file,
+                                "exceeds the " + juce::String(maximumPresetDirectoryDepth) +
+                                    "-level directory depth limit");
                     continue;
                 }
 
@@ -320,7 +326,7 @@ PresetFileReadResult readPresetFileBounded(const juce::File &file)
     result.bytesRead = static_cast<std::int64_t>(bytes.getSize());
     if (result.bytesRead > maximumPresetFileSizeBytes)
     {
-        result.error = "exceeds the 1 MiB size limit";
+        result.error = "exceeds the " + juce::String(maximumPresetFileSizeMiB) + " MiB size limit";
         return result;
     }
 

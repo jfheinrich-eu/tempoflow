@@ -12,6 +12,8 @@ using tempoflow::audio::ClickType;
 using tempoflow::audio::SyntheticClickEngine;
 
 constexpr int sampleCount = 2'048;
+constexpr double testSampleRate = 48'000.0;
+constexpr float minimumAudiblePeak = 0.1F;
 
 bool expect(bool condition, std::string_view message)
 {
@@ -26,7 +28,7 @@ std::array<float, sampleCount> renderClick(ClickType type)
 {
     SyntheticClickEngine engine;
     std::array<float, sampleCount> output{};
-    engine.prepare(48'000.0);
+    engine.prepare(testSampleRate);
     engine.trigger(type);
     engine.render(output.data(), static_cast<int>(output.size()));
     return output;
@@ -36,7 +38,7 @@ std::array<float, sampleCount> renderTripletSubdivision()
 {
     SyntheticClickEngine engine;
     std::array<float, sampleCount> output{};
-    engine.prepare(48'000.0);
+    engine.prepare(testSampleRate);
     engine.triggerTripletSubdivision();
     engine.render(output.data(), static_cast<int>(output.size()));
     return output;
@@ -60,7 +62,7 @@ bool testRolesAreAudibleAndDistinct()
     for (std::size_t index = 0; index < audibleRoles.size(); ++index)
     {
         outputs[index] = renderClick(audibleRoles[index]);
-        passed &= expect(magnitude(outputs[index]) > 0.1F, "Every audible role must produce a signal");
+        passed &= expect(magnitude(outputs[index]) > minimumAudiblePeak, "Every audible role must produce a signal");
     }
 
     for (std::size_t left = 0; left < outputs.size(); ++left)
@@ -88,13 +90,16 @@ bool testTripletSubdivisionHasDistinctQuieterShorterSound()
     const auto normal = renderClick(ClickType::normal);
     const auto subdivision = renderTripletSubdivision();
     constexpr auto tailSample = 512;
+    constexpr float maximumTripletPeakRatio = 0.5F;
+    constexpr float minimumAttackDifference = 0.1F;
+    constexpr float maximumTripletTailRatio = 0.1F;
 
-    return expect(magnitude(subdivision) > 0.1F, "Triplet subdivisions must remain clearly audible") &&
-           expect(magnitude(subdivision) < magnitude(normal) * 0.5F,
+    return expect(magnitude(subdivision) > minimumAudiblePeak, "Triplet subdivisions must remain clearly audible") &&
+           expect(magnitude(subdivision) < magnitude(normal) * maximumTripletPeakRatio,
                   "Triplet subdivisions must be substantially quieter than normal beats") &&
-           expect(std::abs(subdivision[0] - normal[0]) > 0.1F,
+           expect(std::abs(subdivision[0] - normal[0]) > minimumAttackDifference,
                   "Triplet subdivisions must have a distinct attack from normal beats") &&
-           expect(std::abs(subdivision[tailSample]) < std::abs(normal[tailSample]) * 0.1F,
+           expect(std::abs(subdivision[tailSample]) < std::abs(normal[tailSample]) * maximumTripletTailRatio,
                   "Triplet subdivisions must have a shorter decay than normal beats");
 }
 
@@ -107,25 +112,29 @@ bool testUnsupportedRoleProducesSilence()
 bool testTriggerStartsAtTheCurrentSample()
 {
     SyntheticClickEngine engine;
-    std::array<float, 32> before{};
-    std::array<float, 32> after{};
-    engine.prepare(48'000.0);
+    constexpr std::size_t testBlockSize = 32;
+    std::array<float, testBlockSize> before{};
+    std::array<float, testBlockSize> after{};
+    engine.prepare(testSampleRate);
     engine.render(before.data(), static_cast<int>(before.size()));
     engine.trigger(ClickType::accent);
     engine.render(after.data(), static_cast<int>(after.size()));
 
     return expect(std::all_of(before.begin(), before.end(), [](float sample) { return sample == 0.0F; }),
                   "Samples before a trigger must remain silent") &&
-           expect(std::abs(after.front()) > 0.1F, "A click must begin on the first sample after its trigger");
+           expect(std::abs(after.front()) > minimumAudiblePeak,
+                  "A click must begin on the first sample after its trigger");
 }
 
 bool testTailContinuesAcrossBlocksAndResetStopsIt()
 {
     SyntheticClickEngine engine;
-    std::array<float, 8> firstBlock{};
-    std::array<float, 64> secondBlock{};
-    std::array<float, 64> afterReset{};
-    engine.prepare(48'000.0);
+    constexpr std::size_t firstBlockSize = 8;
+    constexpr std::size_t followingBlockSize = 64;
+    std::array<float, firstBlockSize> firstBlock{};
+    std::array<float, followingBlockSize> secondBlock{};
+    std::array<float, followingBlockSize> afterReset{};
+    engine.prepare(testSampleRate);
     engine.trigger(ClickType::low);
     engine.render(firstBlock.data(), static_cast<int>(firstBlock.size()));
     engine.render(secondBlock.data(), static_cast<int>(secondBlock.size()));
@@ -139,10 +148,12 @@ bool testTailContinuesAcrossBlocksAndResetStopsIt()
 bool testOutputIsFiniteAndBounded()
 {
     SyntheticClickEngine engine;
-    std::array<float, 512> output{};
-    engine.prepare(48'000.0);
+    constexpr std::size_t outputSampleCount = 512;
+    constexpr int simultaneousTriggerCount = 128;
+    std::array<float, outputSampleCount> output{};
+    engine.prepare(testSampleRate);
 
-    for (int trigger = 0; trigger < 128; ++trigger)
+    for (int trigger = 0; trigger < simultaneousTriggerCount; ++trigger)
         engine.trigger(ClickType::accent);
 
     engine.render(output.data(), static_cast<int>(output.size()));
@@ -155,11 +166,12 @@ bool testOutputIsFiniteAndBounded()
 bool testInvalidPreparationStaysSilent()
 {
     SyntheticClickEngine engine;
-    std::array<float, 32> output{};
+    constexpr std::size_t testBlockSize = 32;
+    std::array<float, testBlockSize> output{};
     engine.prepare(0.0);
     engine.trigger(ClickType::accent);
     engine.render(output.data(), static_cast<int>(output.size()));
-    engine.render(nullptr, 32);
+    engine.render(nullptr, static_cast<int>(output.size()));
     engine.render(output.data(), 0);
 
     return expect(magnitude(output) == 0.0F, "An invalid sample rate must keep the engine silent");

@@ -14,6 +14,14 @@
 
 namespace
 {
+constexpr double testSampleRate = 48'000.0;
+constexpr double testBpm = 120.0;
+constexpr int testBlockSize = 64;
+constexpr double secondsPerMinute = 60.0;
+constexpr double quarterNotesPerWholeNote = 4.0;
+constexpr float minimumAudiblePeak = 0.1F;
+constexpr float invalidRenderMagnitude = -1.0F;
+
 const juce::String statePreset = R"json(
 {
   "schema": "tempoflow-preset",
@@ -60,7 +68,7 @@ void setPlayingPosition(TestPlayHead &playHead, double ppqPosition, std::int64_t
                         int denominator = 4, double ppqPositionOfLastBarStart = 0.0)
 {
     playHead.position.setIsPlaying(true);
-    playHead.position.setBpm(120.0);
+    playHead.position.setBpm(testBpm);
     playHead.position.setTimeSignature(juce::AudioPlayHead::TimeSignature{numerator, denominator});
     playHead.position.setPpqPosition(ppqPosition);
     playHead.position.setPpqPositionOfLastBarStart(ppqPositionOfLastBarStart);
@@ -123,13 +131,13 @@ float renderPresetBeat(const juce::String &presetJson, int beatNumber, int hostN
     tempoflow::plugin::TempoFlowAudioProcessor processor;
     const auto result = processor.applyPresetJson(presetJson);
     if (!result.isValid())
-        return -1.0F;
+        return invalidRenderMagnitude;
 
     TestPlayHead playHead;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto sampleCount = 64;
-    constexpr auto samplesPerPpq = 24'000.0;
-    const auto beatLengthPpq = 4.0 / static_cast<double>(hostDenominator);
+    constexpr auto sampleRate = testSampleRate;
+    constexpr auto sampleCount = testBlockSize;
+    constexpr auto samplesPerPpq = secondsPerMinute * sampleRate / testBpm;
+    const auto beatLengthPpq = quarterNotesPerWholeNote / static_cast<double>(hostDenominator);
     const auto barLengthPpq = static_cast<double>(hostNumerator) * beatLengthPpq;
     const auto barStartPpq = static_cast<double>(barIndex) * barLengthPpq;
     const auto ppqPosition = barStartPpq + (static_cast<double>(beatNumber - 1) * beatLengthPpq);
@@ -191,9 +199,10 @@ bool testBusLayout()
 bool testSilentProcessing()
 {
     tempoflow::plugin::TempoFlowAudioProcessor processor;
-    constexpr int sampleCount = 64;
+    constexpr int sampleCount = testBlockSize;
 
-    processor.prepareToPlay(48'000.0, sampleCount);
+    constexpr auto sampleRate = testSampleRate;
+    processor.prepareToPlay(sampleRate, sampleCount);
 
     std::array<float, sampleCount> inputSamples{};
     inputSamples.fill(0.5F);
@@ -214,10 +223,10 @@ bool testScheduledClickStartsAtTheExactSample()
 {
     tempoflow::plugin::TempoFlowAudioProcessor processor;
     TestPlayHead playHead;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto sampleCount = 64;
+    constexpr auto sampleRate = testSampleRate;
+    constexpr auto sampleCount = testBlockSize;
     constexpr auto clickOffset = 32;
-    constexpr auto ppqPerSample = 120.0 / (60.0 * sampleRate);
+    constexpr auto ppqPerSample = testBpm / (secondsPerMinute * sampleRate);
     setPlayingPosition(playHead, 1.0 - (clickOffset * ppqPerSample), 1'000);
 
     processor.setPlayHead(&playHead);
@@ -234,15 +243,16 @@ bool testScheduledClickStartsAtTheExactSample()
         std::all_of(samples, samples + clickOffset, [](float sample) { return sample == 0.0F; });
 
     return expect(silentBeforeClick, "Audio before the scheduled click must remain silent") &&
-           expect(std::abs(samples[clickOffset]) > 0.1F, "The click must start at its scheduled sample offset");
+           expect(std::abs(samples[clickOffset]) > minimumAudiblePeak,
+                  "The click must start at its scheduled sample offset");
 }
 
 bool testStoppedTransportClearsClickTail()
 {
     tempoflow::plugin::TempoFlowAudioProcessor processor;
     TestPlayHead playHead;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto sampleCount = 64;
+    constexpr auto sampleRate = testSampleRate;
+    constexpr auto sampleCount = testBlockSize;
     setPlayingPosition(playHead, 0.0, 0);
 
     processor.setPlayHead(&playHead);
@@ -254,13 +264,14 @@ bool testStoppedTransportClearsClickTail()
     processor.processBlock(playingAudio, midi);
 
     playHead.position.setIsPlaying(false);
-    playHead.position.setPpqPosition(sampleCount * 120.0 / (60.0 * sampleRate));
+    playHead.position.setPpqPosition(sampleCount * testBpm / (secondsPerMinute * sampleRate));
     playHead.position.setTimeInSamples(sampleCount);
     juce::AudioBuffer<float> stoppedAudio(1, sampleCount);
     processor.processBlock(stoppedAudio, midi);
     processor.releaseResources();
 
-    return expect(playingAudio.getMagnitude(0, sampleCount) > 0.1F, "Playing transport must produce a click") &&
+    return expect(playingAudio.getMagnitude(0, sampleCount) > minimumAudiblePeak,
+                  "Playing transport must produce a click") &&
            expect(stoppedAudio.getMagnitude(0, sampleCount) == 0.0F, "Stopped transport must clear click tails");
 }
 
@@ -268,8 +279,8 @@ bool testNegativeHostTimingIsRejected()
 {
     tempoflow::plugin::TempoFlowAudioProcessor processor;
     TestPlayHead playHead;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto sampleCount = 64;
+    constexpr auto sampleRate = testSampleRate;
+    constexpr auto sampleCount = testBlockSize;
     setPlayingPosition(playHead, -1.0, -32, 4, 4, -1.0);
 
     processor.setPlayHead(&playHead);
@@ -331,7 +342,7 @@ bool testTripletsUseNormalClicksAndMutedBeatsStaySilent()
         return expect(false, "The triplet test preset must be valid");
 
     TestPlayHead playHead;
-    constexpr auto sampleRate = 48'000.0;
+    constexpr auto sampleRate = testSampleRate;
     constexpr auto sampleCount = 48'000;
     setPlayingPosition(playHead, 0.0, 0);
 
@@ -351,9 +362,12 @@ bool testTripletsUseNormalClicksAndMutedBeatsStaySilent()
     constexpr auto mutedBeat = 24'000;
     constexpr auto mutedFirstTriplet = 32'000;
     constexpr auto mutedSecondTriplet = 40'000;
+    constexpr float expectedTripletAttack = 0.22F;
+    constexpr float tripletAmplitudeTolerance = 0.001F;
 
     return expect(samples[beatStart] > 0.7F, "Grouping must retain the main beat's automatic accent") &&
-           expect(std::abs(samples[firstTriplet] - 0.22F) < 0.001F && std::abs(samples[secondTriplet] - 0.22F) < 0.001F,
+           expect(std::abs(samples[firstTriplet] - expectedTripletAttack) < tripletAmplitudeTolerance &&
+                      std::abs(samples[secondTriplet] - expectedTripletAttack) < tripletAmplitudeTolerance,
                   "Triplet subdivisions must use the dedicated quieter click") &&
            expect(samples[mutedBeat] == 0.0F && samples[mutedFirstTriplet] == 0.0F &&
                       samples[mutedSecondTriplet] == 0.0F,
@@ -618,8 +632,8 @@ bool testUndefinedHostBeatRemainsSilent()
         return expect(false, "The host-meter test preset must be applied");
 
     TestPlayHead playHead;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto sampleCount = 64;
+    constexpr auto sampleRate = testSampleRate;
+    constexpr auto sampleCount = testBlockSize;
     setPlayingPosition(playHead, 2.0, 48'000, 6, 8);
 
     processor.setPlayHead(&playHead);
@@ -665,17 +679,22 @@ bool testInvalidStatePayloadsAreRejected()
     processor.setStateInformation(stateWithNullByte.data(), static_cast<int>(stateWithNullByte.size()));
     const auto stateAfterNullByte = getSerializedState(processor);
 
-    std::vector<char> oversizedState(static_cast<std::size_t>(tempoflow::preset::maximumPresetFileSizeBytes) + 1, ' ');
+    constexpr std::size_t expectedMaximumStateBytes = 1'048'576;
+    std::vector<char> oversizedState(expectedMaximumStateBytes + 1, ' ');
     processor.setStateInformation(oversizedState.data(), static_cast<int>(oversizedState.size()));
     const auto stateAfterOversizedPayload = getSerializedState(processor);
+    const auto oversizedErrors = processor.getLastPresetErrors();
 
     processor.setStateInformation(nullptr, 0);
     const auto stateAfterEmptyPayload = getSerializedState(processor);
+    const std::vector<juce::String> expectedSizeDiagnostic{"Plug-in state must contain 1 through 1048576 bytes"};
 
     return expect(stateAfterNullByte == stateBeforeFailure, "State containing a null byte must be rejected") &&
            expect(stateAfterOversizedPayload == stateBeforeFailure, "Oversized state must be rejected") &&
            expect(stateAfterEmptyPayload == stateBeforeFailure, "Empty state must be rejected") &&
-           expect(!processor.getLastPresetErrors().empty(), "Rejected state must retain a diagnostic error");
+           expect(oversizedErrors == expectedSizeDiagnostic &&
+                      processor.getLastPresetErrors() == expectedSizeDiagnostic,
+                  "Rejected state must retain the documented size diagnostic");
 }
 
 bool testProjectStateRoundTripPreservesPreset()
@@ -730,9 +749,11 @@ bool testFileErrorsIdentifyThePresetAndPreserveState()
 
 bool testAllReferencePresetsLoadIntoTheProcessor()
 {
+    constexpr std::size_t expectedReferencePresetCount = 7;
     const auto collection = tempoflow::preset::collectPresetFiles({juce::File(TEMPOFLOW_REFERENCE_PRESET_DIR)});
     bool passed = expect(collection.isValid(), "Reference presets must be discovered without file errors") &&
-                  expect(collection.files.size() == 7, "All seven reference presets must be discovered");
+                  expect(collection.files.size() == expectedReferencePresetCount,
+                         "All seven reference presets must be discovered");
 
     tempoflow::plugin::TempoFlowAudioProcessor processor;
     for (const auto &file : collection.files)

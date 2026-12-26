@@ -132,7 +132,7 @@ void PluginPresetStateExchange::publish(const RealtimePresetState &state) noexce
     const auto currentActiveSlot = activeSlot.load(std::memory_order_seq_cst);
     const auto currentReaderSlot = readerSlot.load(std::memory_order_seq_cst);
 
-    auto targetSlot = -1;
+    auto targetSlot = invalidSlotIndex;
     for (auto candidateSlot = 0; candidateSlot < slotCount; ++candidateSlot)
     {
         if (candidateSlot != currentActiveSlot && candidateSlot != currentReaderSlot)
@@ -161,18 +161,18 @@ bool PluginPresetStateExchange::consumeIfChanged(RealtimePresetState &state, std
 
         if (activeSlot.load(std::memory_order_seq_cst) != candidateSlot)
         {
-            readerSlot.store(-1, std::memory_order_seq_cst);
+            readerSlot.store(invalidSlotIndex, std::memory_order_seq_cst);
             continue;
         }
 
         const auto &slot = slots[static_cast<std::size_t>(candidateSlot)];
         state = slot.state;
         lastGeneration = slot.generation;
-        readerSlot.store(-1, std::memory_order_seq_cst);
+        readerSlot.store(invalidSlotIndex, std::memory_order_seq_cst);
         return true;
     }
 
-    readerSlot.store(-1, std::memory_order_seq_cst);
+    readerSlot.store(invalidSlotIndex, std::memory_order_seq_cst);
     return false;
 }
 } // namespace tempoflow::plugin

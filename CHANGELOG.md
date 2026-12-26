@@ -6,6 +6,8 @@ All notable changes to TempoFlow will be documented here. The format follows [Ke
 
 ### Changed
 
+- Clarified preset slot sentinels, typed size calculations, calendar constants, limit diagnostics, and shared test fixtures without changing existing contracts.
+
 - Centralized musical timing invariants and named click, preset validation, file-read, and CLI constants without intended behavior changes.
 
 - Recorded completion of the full VST-010 Cubase validation matrix across the required build configurations, sample rates, buffer sizes, timing modes, meters, transport operations, presets, invalid inputs, and project restoration.

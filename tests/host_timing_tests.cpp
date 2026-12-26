@@ -13,6 +13,11 @@ namespace
 using tempoflow::timing::BeatScheduler;
 using tempoflow::timing::HostTiming;
 
+constexpr double defaultSampleRate = 48'000.0;
+constexpr double defaultBpm = 120.0;
+constexpr int defaultBlockSize = 512;
+constexpr double secondsPerMinute = 60.0;
+
 bool expect(bool condition, std::string_view message)
 {
     if (condition)
@@ -23,7 +28,8 @@ bool expect(bool condition, std::string_view message)
 }
 
 HostTiming makeTiming(double ppqPosition, double lastBarStartPpq, std::int64_t samplePosition, int blockSize,
-                      double sampleRate = 48'000.0, double bpm = 120.0, int numerator = 4, int denominator = 4)
+                      double sampleRate = defaultSampleRate, double bpm = defaultBpm, int numerator = 4,
+                      int denominator = 4)
 {
     return {true, bpm, numerator, denominator, ppqPosition, lastBarStartPpq, samplePosition, sampleRate, blockSize};
 }
@@ -31,10 +37,10 @@ HostTiming makeTiming(double ppqPosition, double lastBarStartPpq, std::int64_t s
 bool testStoppedAndInvalidTimingProduceNoEvents()
 {
     BeatScheduler scheduler;
-    auto stopped = makeTiming(0.0, 0.0, 0, 512);
+    auto stopped = makeTiming(0.0, 0.0, 0, defaultBlockSize);
     stopped.isPlaying = false;
 
-    auto invalid = makeTiming(0.0, 0.0, 0, 512);
+    auto invalid = makeTiming(0.0, 0.0, 0, defaultBlockSize);
     invalid.bpm = std::numeric_limits<double>::quiet_NaN();
 
     const auto stoppedResult = scheduler.schedule(stopped);
@@ -49,7 +55,7 @@ bool testStoppedAndInvalidTimingProduceNoEvents()
 bool testBeatAtBlockStart()
 {
     BeatScheduler scheduler;
-    const auto result = scheduler.schedule(makeTiming(0.0, 0.0, 0, 512));
+    const auto result = scheduler.schedule(makeTiming(0.0, 0.0, 0, defaultBlockSize));
 
     return expect(result.transportDiscontinuity, "The first playing block must be a transport discontinuity") &&
            expect(result.hostTimingValid, "Valid playing timing must be accepted") &&
@@ -62,14 +68,17 @@ bool testBeatAtBlockStart()
 bool testHalfOpenBlockBoundary()
 {
     BeatScheduler scheduler;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto bpm = 120.0;
+    constexpr auto sampleRate = defaultSampleRate;
+    constexpr auto bpm = defaultBpm;
     constexpr auto blockSize = 64;
-    constexpr auto ppqPerSample = bpm / (60.0 * sampleRate);
+    constexpr auto ppqPerSample = bpm / (secondsPerMinute * sampleRate);
     const auto firstBlockStart = 1.0 - (blockSize * ppqPerSample);
 
-    const auto first = scheduler.schedule(makeTiming(firstBlockStart, 0.0, 10'000, blockSize, sampleRate, bpm));
-    const auto second = scheduler.schedule(makeTiming(1.0, 0.0, 10'064, blockSize, sampleRate, bpm));
+    constexpr std::int64_t firstSamplePosition = 10'000;
+    const auto first =
+        scheduler.schedule(makeTiming(firstBlockStart, 0.0, firstSamplePosition, blockSize, sampleRate, bpm));
+    const auto second =
+        scheduler.schedule(makeTiming(1.0, 0.0, firstSamplePosition + blockSize, blockSize, sampleRate, bpm));
 
     return expect(first.beats.empty(), "A beat at the exclusive block end must not be scheduled") &&
            expect(!second.transportDiscontinuity, "Adjacent blocks must be continuous") &&
@@ -156,16 +165,18 @@ bool testTripletSubdivisionsAreScheduledAtEvenSampleOffsets()
 bool testTripletPulsesAtBlockBoundariesAreScheduledOnce()
 {
     BeatScheduler scheduler;
-    constexpr auto sampleRate = 48'000.0;
-    constexpr auto bpm = 120.0;
+    constexpr auto sampleRate = defaultSampleRate;
+    constexpr auto bpm = defaultBpm;
     constexpr auto blockSize = 8'000;
-    constexpr auto ppqPerSample = bpm / (60.0 * sampleRate);
+    constexpr auto ppqPerSample = bpm / (secondsPerMinute * sampleRate);
 
     const auto first = scheduler.schedule(makeTiming(0.0, 0.0, 0, blockSize, sampleRate, bpm), 3);
     const auto second =
         scheduler.schedule(makeTiming(blockSize * ppqPerSample, 0.0, blockSize, blockSize, sampleRate, bpm), 3);
     const auto third =
-        scheduler.schedule(makeTiming(2 * blockSize * ppqPerSample, 0.0, 2 * blockSize, blockSize, sampleRate, bpm), 3);
+        scheduler.schedule(makeTiming(2 * blockSize * ppqPerSample, 0.0, 2 * static_cast<std::int64_t>(blockSize),
+                                      blockSize, sampleRate, bpm),
+                           3);
 
     return expect(first.beats.size() == 1 && first.beats[0].sampleOffset == 0,
                   "The first triplet block must not include its exclusive end pulse") &&
@@ -181,7 +192,7 @@ bool testMidBarStartAndSeek()
 {
     BeatScheduler scheduler;
     const auto midBar = scheduler.schedule(makeTiming(1.25, 0.0, 20'000, 20'000));
-    const auto seek = scheduler.schedule(makeTiming(0.0, 0.0, 500, 512));
+    const auto seek = scheduler.schedule(makeTiming(0.0, 0.0, 500, defaultBlockSize));
 
     return expect(midBar.beats.size() == 1, "A mid-bar block must schedule its next beat") &&
            expect(midBar.beats[0].sampleOffset == 18'000, "The next mid-bar beat has the wrong sample offset") &&
@@ -194,14 +205,18 @@ bool testMidBarStartAndSeek()
 bool testPpqJumpIsADiscontinuity()
 {
     BeatScheduler scheduler;
-    constexpr auto blockSize = 512;
-    constexpr auto ppqPerSample = 120.0 / (60.0 * 48'000.0);
+    constexpr auto blockSize = defaultBlockSize;
+    constexpr auto ppqPerSample = defaultBpm / (secondsPerMinute * defaultSampleRate);
 
-    static_cast<void>(scheduler.schedule(makeTiming(0.0, 0.0, 1'000, blockSize)));
-    const auto loopJump = scheduler.schedule(makeTiming(2.0, 0.0, 1'512, blockSize));
+    constexpr std::int64_t firstSamplePosition = 1'000;
+    constexpr double jumpPpq = 2.0;
+    constexpr double minimumMaterialJumpPpq = 0.1;
+    static_cast<void>(scheduler.schedule(makeTiming(0.0, 0.0, firstSamplePosition, blockSize)));
+    const auto loopJump = scheduler.schedule(makeTiming(jumpPpq, 0.0, firstSamplePosition + blockSize, blockSize));
     const auto expectedPpq = blockSize * ppqPerSample;
 
-    return expect(std::abs(expectedPpq - 2.0) > 0.1, "The test must contain a material PPQ jump") &&
+    return expect(std::abs(expectedPpq - jumpPpq) > minimumMaterialJumpPpq,
+                  "The test must contain a material PPQ jump") &&
            expect(loopJump.transportDiscontinuity, "A PPQ jump must be a transport discontinuity");
 }
 
@@ -209,7 +224,7 @@ bool testSampleRatesAndBlockSizes()
 {
     constexpr std::array sampleRates{44'100.0, 48'000.0, 96'000.0};
     constexpr std::array blockSizes{32, 64, 128, 256, 512, 1'024};
-    constexpr auto bpm = 120.0;
+    constexpr auto bpm = defaultBpm;
     bool passed = true;
 
     for (const auto sampleRate : sampleRates)
@@ -217,7 +232,7 @@ bool testSampleRatesAndBlockSizes()
         for (const auto blockSize : blockSizes)
         {
             BeatScheduler scheduler;
-            const auto samplesPerPpq = 60.0 * sampleRate / bpm;
+            const auto samplesPerPpq = secondsPerMinute * sampleRate / bpm;
             const auto expectedOffset = blockSize / 2;
             const auto blockStartPpq = 1.0 - (static_cast<double>(expectedOffset) / samplesPerPpq);
             const auto result = scheduler.schedule(makeTiming(blockStartPpq, 0.0, 0, blockSize, sampleRate, bpm));
@@ -251,8 +266,8 @@ bool testTempoAndMeterChangesApplyImmediately()
 bool testStopResetsContinuity()
 {
     BeatScheduler scheduler;
-    constexpr auto blockSize = 512;
-    constexpr auto ppqPerSample = 120.0 / (60.0 * 48'000.0);
+    constexpr auto blockSize = defaultBlockSize;
+    constexpr auto ppqPerSample = defaultBpm / (secondsPerMinute * defaultSampleRate);
 
     static_cast<void>(scheduler.schedule(makeTiming(0.0, 0.0, 0, blockSize)));
 
@@ -266,10 +281,20 @@ bool testStopResetsContinuity()
     return expect(restarted.transportDiscontinuity, "Restarting after stop must reset scheduler continuity");
 }
 
+auto makeCapacityOverflowTiming() -> HostTiming
+{
+    constexpr int blockSize = 1'000;
+    constexpr double sampleRate = 1.0;
+    constexpr double bpm = 300.0;
+    constexpr int numerator = 4;
+    constexpr int denominator = 16;
+    return makeTiming(0.0, 0.0, 0, blockSize, sampleRate, bpm, numerator, denominator);
+}
+
 bool testFixedCapacityReportsOverflow()
 {
     BeatScheduler scheduler;
-    const auto result = scheduler.schedule(makeTiming(0.0, 0.0, 0, 1'000, 1.0, 300.0, 4, 16));
+    const auto result = scheduler.schedule(makeCapacityOverflowTiming());
 
     return expect(result.beats.size() == tempoflow::timing::ScheduledBeatBuffer::capacity,
                   "The fixed beat buffer must stop at its capacity") &&
@@ -279,7 +304,7 @@ bool testFixedCapacityReportsOverflow()
 bool testTripletScheduleReportsCapacityOverflow()
 {
     BeatScheduler scheduler;
-    const auto result = scheduler.schedule(makeTiming(0.0, 0.0, 0, 1'000, 1.0, 300.0, 4, 16), 3);
+    const auto result = scheduler.schedule(makeCapacityOverflowTiming(), 3);
 
     return expect(result.beats.size() == tempoflow::timing::ScheduledBeatBuffer::capacity,
                   "A triplet schedule must stop at the fixed event capacity") &&
@@ -289,7 +314,7 @@ bool testTripletScheduleReportsCapacityOverflow()
 bool testUnsupportedSubdivisionCountProducesNoEvents()
 {
     BeatScheduler scheduler;
-    const auto result = scheduler.schedule(makeTiming(0.0, 0.0, 0, 512), 2);
+    const auto result = scheduler.schedule(makeTiming(0.0, 0.0, 0, defaultBlockSize), 2);
 
     return expect(result.beats.empty(), "An unsupported subdivision count must produce no events") &&
            expect(!result.hostTimingValid, "An unsupported subdivision count must not be accepted");

@@ -244,7 +244,8 @@ void TempoFlowAudioProcessor::setStateInformation(const void *data, int sizeInBy
     {
         if (data == nullptr || sizeInBytes <= 0 || sizeInBytes > preset::maximumPresetFileSizeBytes)
         {
-            recordPresetErrors({"Plug-in state must contain 1 through 1048576 bytes"});
+            recordPresetErrors({"Plug-in state must contain 1 through " +
+                                juce::String(preset::maximumPresetFileSizeBytes) + " bytes"});
             return;
         }
 

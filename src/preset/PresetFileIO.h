@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PresetValidator.h"
+
 #include <juce_core/juce_core.h>
 
 #include <cstddef>
@@ -11,7 +13,8 @@ namespace tempoflow::preset
 inline constexpr std::size_t maximumPresetDirectoryDepth = 16;
 inline constexpr std::size_t maximumScannedDirectoryEntries = 10'000;
 inline constexpr std::size_t maximumPresetFileCount = 1'024;
-inline constexpr std::int64_t maximumTotalPresetBytes = 16 * 1024 * 1024;
+inline constexpr std::int64_t maximumTotalPresetMiB = 16;
+inline constexpr std::int64_t maximumTotalPresetBytes = maximumTotalPresetMiB * bytesPerMebibyte;
 
 struct PresetFileCollection
 {
