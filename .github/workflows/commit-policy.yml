@@ -19,6 +19,9 @@ jobs:
       - name: Test policy validator
         shell: pwsh
         run: .\tests\commit-message-policy.tests.ps1
+      - name: Test pull request labeler resolver
+        shell: pwsh
+        run: .\tests\pr-labeler.tests.ps1
       - name: Validate commit messages
         shell: pwsh
         env:
