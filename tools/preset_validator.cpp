@@ -6,14 +6,17 @@
 
 int main(int argc, char *argv[])
 {
-    if (argc < 2)
+    constexpr int firstInputArgument = 1;
+    constexpr int minimumArgumentCount = firstInputArgument + 1;
+    constexpr int usageError = 2;
+    if (argc < minimumArgumentCount)
     {
         std::cerr << "Usage: TempoFlowPresetValidator <preset-file-or-directory> [...]\n";
-        return 2;
+        return usageError;
     }
 
     std::vector<juce::File> inputs;
-    for (int index = 1; index < argc; ++index)
+    for (int index = firstInputArgument; index < argc; ++index)
         inputs.push_back(juce::File::getCurrentWorkingDirectory().getChildFile(argv[index]));
 
     const auto collection = tempoflow::preset::collectPresetFiles(inputs);
@@ -24,7 +27,7 @@ int main(int argc, char *argv[])
     {
         if (collection.errors.empty())
             std::cerr << "No .tempoflow files found.\n";
-        return collection.errors.empty() ? 2 : 1;
+        return collection.errors.empty() ? usageError : 1;
     }
 
     bool allValid = collection.isValid();

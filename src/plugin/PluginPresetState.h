@@ -3,6 +3,7 @@
 #include "audio/ClickEngine.h"
 #include "preset/PresetRuntimeModel.h"
 #include "preset/PresetValidator.h"
+#include "timing/MusicalTiming.h"
 
 #include <array>
 #include <atomic>
@@ -27,7 +28,7 @@ struct RealtimePresetState final
     std::size_t beatCount = 0;
     std::int64_t meterNumerator = 0;
     std::int64_t meterDenominator = 0;
-    int subdivisionsPerBeat = 1;
+    int subdivisionsPerBeat = timing::unsubdividedPartsPerBeat;
     float volume = 0.0F;
     bool ready = false;
 };

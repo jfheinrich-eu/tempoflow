@@ -13,7 +13,9 @@
 - Treat the `.tempoflow` format, JSON Schema, semantic rules, and reference presets as the shared contract.
 - Do not introduce Base44, browser, cloud, account, analytics, or network dependencies into core plug-in operation.
 - Do not add another plug-in format, standalone target, multi-output implementation, or elaborate GUI unless explicitly approved.
-- Keep the initial VST3 scaffold headless. Do not add a custom plug-in editor or project-owned graphical interface until explicitly approved and the JUCE graphics dependency findings are reassessed.
+- Keep VST3 MVP 0.1.0 headless. The approved 0.2.0 roadmap includes Cubase and Element, explicit internal timing, MIDI, editable user presets and a custom editor. Do not enable the editor or additional dependency input paths until issue #5 is reassessed and relevant risks are resolved or a specific mitigation is approved.
+- Follow [VST3 0.2.0 engineering and acceptance gates](../docs/vst3-0.2.0-quality-gates.md). Do not claim host or MIDI Clock capability without actual validation. Maintain source/API navigation, diagrams and tests alongside implementation; complete the developer handbook against an exact released revision.
+- Treat version changes and public releases as separate approved work. Preserve the accepted 0.1.0 release candidate and do not install into the user's live rig without explicit approval.
 - Resolve user presets under `%APPDATA%\TempoFlow\Presets`. Treat factory presets from `presets/factory` as read-only distribution content.
 - Use synthesized click sounds for the MVP. Do not introduce external sound samples without an explicit license review.
 - Do not change `Jfhe`, `Tflo`, `eu.jfheinrich.tempoflow`, or released parameter identifiers without an approved compatibility plan.

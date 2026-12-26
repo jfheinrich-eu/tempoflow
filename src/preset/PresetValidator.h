@@ -7,6 +7,8 @@
 
 namespace tempoflow::preset
 {
+inline constexpr double minimumPresetBpm = 20.0;
+inline constexpr double maximumPresetBpm = 300.0;
 inline constexpr std::int64_t maximumPresetFileSizeBytes = 1024 * 1024;
 inline constexpr std::size_t maximumJsonNestingDepth = 32;
 inline constexpr std::size_t maximumJsonContainerCount = 2'048;

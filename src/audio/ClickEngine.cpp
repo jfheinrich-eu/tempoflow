@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 namespace tempoflow::audio
@@ -10,6 +11,11 @@ namespace
 {
 constexpr double twoPi = 6.28318530717958647692;
 constexpr float silenceThreshold = 1.0e-5F;
+constexpr double maximumFrequencyFractionOfSampleRate = 0.45;
+constexpr double initialPhaseRadians = twoPi * 0.25;
+constexpr double decayTargetAmplitudeRatio = 0.001;
+constexpr float woodNoiseWeight = 0.70F;
+constexpr float woodToneWeight = 0.30F;
 
 struct ClickParameters
 {
@@ -18,20 +24,27 @@ struct ClickParameters
     double decaySeconds = 0.0;
 };
 
+constexpr ClickParameters accentClick{1'800.0, 0.80F, 0.030};
+constexpr ClickParameters normalClick{1'100.0, 0.55F, 0.025};
+constexpr ClickParameters highClick{2'600.0, 0.50F, 0.018};
+constexpr ClickParameters lowClick{600.0, 0.60F, 0.035};
+constexpr ClickParameters woodClick{900.0, 0.65F, 0.012};
+constexpr ClickParameters tripletClick{1'600.0, 0.22F, 0.008};
+
 ClickParameters parametersFor(ClickType type) noexcept
 {
     switch (type)
     {
     case ClickType::accent:
-        return {1'800.0, 0.80F, 0.030};
+        return accentClick;
     case ClickType::normal:
-        return {1'100.0, 0.55F, 0.025};
+        return normalClick;
     case ClickType::high:
-        return {2'600.0, 0.50F, 0.018};
+        return highClick;
     case ClickType::low:
-        return {600.0, 0.60F, 0.035};
+        return lowClick;
     case ClickType::wood:
-        return {900.0, 0.65F, 0.012};
+        return woodClick;
     case ClickType::mute:
         return {};
     }
@@ -41,9 +54,13 @@ ClickParameters parametersFor(ClickType type) noexcept
 
 std::uint32_t nextNoise(std::uint32_t state) noexcept
 {
-    state ^= state << 13U;
-    state ^= state >> 17U;
-    state ^= state << 5U;
+    // Fixed xorshift32 shift sequence.
+    constexpr unsigned int firstLeftShift = 13U;
+    constexpr unsigned int rightShift = 17U;
+    constexpr unsigned int finalLeftShift = 5U;
+    state ^= state << firstLeftShift;
+    state ^= state >> rightShift;
+    state ^= state << finalLeftShift;
     return state == 0U ? 1U : state;
 }
 } // namespace
@@ -70,7 +87,7 @@ void SyntheticClickEngine::trigger(ClickType type) noexcept
 
 void SyntheticClickEngine::triggerTripletSubdivision() noexcept
 {
-    trigger(ClickType::normal, 1'600.0, 0.22F, 0.008);
+    trigger(ClickType::normal, tripletClick.frequency, tripletClick.amplitude, tripletClick.decaySeconds);
 }
 
 void SyntheticClickEngine::trigger(ClickType type, double frequency, float amplitude, double decaySeconds) noexcept
@@ -79,14 +96,15 @@ void SyntheticClickEngine::trigger(ClickType type, double frequency, float ampli
         return;
 
     auto &voice = voiceForTrigger();
-    const auto limitedFrequency = std::min(frequency, currentSampleRate * 0.45);
+    const auto limitedFrequency = std::min(frequency, currentSampleRate * maximumFrequencyFractionOfSampleRate);
     const auto decaySamples = decaySeconds * currentSampleRate;
 
     voice.type = type;
-    voice.phase = twoPi * 0.25;
+    voice.phase = initialPhaseRadians;
     voice.phaseIncrement = twoPi * limitedFrequency / currentSampleRate;
     voice.amplitude = amplitude;
-    voice.decay = decaySamples > 0.0 ? static_cast<float>(std::exp(std::log(0.001) / decaySamples)) : 0.0F;
+    voice.decay =
+        decaySamples > 0.0 ? static_cast<float>(std::exp(std::log(decayTargetAmplitudeRatio) / decaySamples)) : 0.0F;
     voice.noiseState = nextNoiseSeed;
     voice.active = true;
 
@@ -134,7 +152,7 @@ float SyntheticClickEngine::renderVoice(Voice &voice) noexcept
         const auto normalizedNoise = static_cast<float>(voice.noiseState) /
                                          static_cast<float>(std::numeric_limits<std::uint32_t>::max()) * 2.0F -
                                      1.0F;
-        waveform = (0.70F * normalizedNoise) + (0.30F * static_cast<float>(std::sin(voice.phase)));
+        waveform = (woodNoiseWeight * normalizedNoise) + (woodToneWeight * static_cast<float>(std::sin(voice.phase)));
     }
     else
     {

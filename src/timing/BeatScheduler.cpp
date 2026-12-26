@@ -1,4 +1,5 @@
 #include "timing/BeatScheduler.h"
+#include "timing/MusicalTiming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,11 +13,7 @@ namespace
 {
 constexpr double positionTolerance = 1.0e-9;
 constexpr double sampleTolerance = 1.0e-7;
-
-bool isSupportedDenominator(int denominator) noexcept
-{
-    return denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16; // NOLINT
-}
+constexpr double continuityToleranceInSamples = 0.5;
 
 bool isValid(const HostTiming &timing) noexcept
 {
@@ -76,10 +73,6 @@ int positiveModulo(std::int64_t value, int divisor) noexcept
     return static_cast<int>(remainder < 0 ? remainder + divisor : remainder);
 }
 
-bool isSupportedSubdivisionCount(int subdivisionsPerBeat) noexcept
-{
-    return subdivisionsPerBeat == 1 || subdivisionsPerBeat == 3;
-}
 } // namespace
 
 std::size_t ScheduledBeatBuffer::size() const noexcept
@@ -134,7 +127,7 @@ BeatSchedule BeatScheduler::schedule(const HostTiming &timing, int subdivisionsP
         return result;
     }
 
-    const auto ppqPerSample = timing.bpm / (60.0 * timing.sampleRate);
+    const auto ppqPerSample = timing.bpm / (secondsPerMinute * timing.sampleRate);
     const auto nextPpqPosition = timing.ppqPosition + (static_cast<double>(timing.blockSize) * ppqPerSample);
     if (!std::isfinite(ppqPerSample) || !std::isfinite(nextPpqPosition))
     {
@@ -142,7 +135,7 @@ BeatSchedule BeatScheduler::schedule(const HostTiming &timing, int subdivisionsP
         return result;
     }
 
-    const auto ppqContinuityTolerance = std::max(positionTolerance, ppqPerSample * 0.5);
+    const auto ppqContinuityTolerance = std::max(positionTolerance, ppqPerSample * continuityToleranceInSamples);
     result.transportDiscontinuity = !wasPlaying || timing.samplePosition != expectedNextSamplePosition ||
                                     std::abs(timing.ppqPosition - expectedNextPpqPosition) > ppqContinuityTolerance;
 
@@ -151,7 +144,7 @@ BeatSchedule BeatScheduler::schedule(const HostTiming &timing, int subdivisionsP
     expectedNextPpqPosition = nextPpqPosition;
     result.hostTimingValid = true;
 
-    const auto beatLengthPpq = 4.0 / static_cast<double>(timing.timeSignatureDenominator);
+    const auto beatLengthPpq = quarterNotesPerWholeNote / static_cast<double>(timing.timeSignatureDenominator);
     const auto subdivisionLengthPpq = beatLengthPpq / static_cast<double>(subdivisionsPerBeat);
     const auto relativePpq = timing.ppqPosition - timing.ppqPositionOfLastBarStart;
 
@@ -162,7 +155,7 @@ BeatSchedule BeatScheduler::schedule(const HostTiming &timing, int subdivisionsP
         return {};
     }
 
-    const auto samplesPerPpq = 60.0 * timing.sampleRate / timing.bpm;
+    const auto samplesPerPpq = secondsPerMinute * timing.sampleRate / timing.bpm;
 
     while (true)
     {

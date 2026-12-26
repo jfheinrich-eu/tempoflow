@@ -290,15 +290,20 @@ void addMetaInfoAttribute(juce::XmlElement &metaInfo, const juce::String &identi
 
 int main(int argc, char *argv[])
 {
-    if (argc != 4)
+    constexpr int pluginPathArgument = 1;
+    constexpr int sourceDirectoryArgument = 2;
+    constexpr int outputDirectoryArgument = 3;
+    constexpr int expectedArgumentCount = outputDirectoryArgument + 1;
+    constexpr int usageError = 2;
+    if (argc != expectedArgumentCount)
     {
         std::cerr << "Usage: TempoFlowVst3PresetGenerator <plugin.vst3> <source-directory> <output-directory>\n";
-        return 2;
+        return usageError;
     }
 
-    const auto pluginPath = resolvePath(argv[1]);
-    const auto sourceDirectory = resolvePath(argv[2]);
-    const auto outputDirectory = resolvePath(argv[3]);
+    const auto pluginPath = resolvePath(argv[pluginPathArgument]);
+    const auto sourceDirectory = resolvePath(argv[sourceDirectoryArgument]);
+    const auto outputDirectory = resolvePath(argv[outputDirectoryArgument]);
 
     if (!pluginPath.exists())
     {
