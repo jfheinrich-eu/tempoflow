@@ -1,4 +1,5 @@
 #include "plugin/PluginPresetState.h"
+#include "timing/MusicalTiming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,16 +8,6 @@ namespace tempoflow::plugin
 {
 namespace
 {
-bool isSupportedDenominator(std::int64_t denominator) noexcept
-{
-    return denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16; // NOLINT
-}
-
-bool isSupportedSubdivisionCount(int subdivisionsPerBeat) noexcept
-{
-    return subdivisionsPerBeat == 1 || subdivisionsPerBeat == 3;
-}
-
 audio::ClickType toAudioClickType(preset::ClickType type) noexcept
 {
     switch (type)
@@ -48,8 +39,9 @@ RealtimePresetState::RealtimePresetState() noexcept
 bool RealtimePresetState::isValid() const noexcept
 {
     return ready && beatCount > 0 && beatCount <= maximumBeatCount && meterNumerator > 0 &&
-           static_cast<std::uint64_t>(meterNumerator) == beatCount && isSupportedDenominator(meterDenominator) &&
-           isSupportedSubdivisionCount(subdivisionsPerBeat) && std::isfinite(volume) && volume >= 0.0F &&
+           static_cast<std::uint64_t>(meterNumerator) == beatCount &&
+           timing::isSupportedDenominator(meterDenominator) &&
+           timing::isSupportedSubdivisionCount(subdivisionsPerBeat) && std::isfinite(volume) && volume >= 0.0F &&
            volume <= 1.0F && groupStarts[0];
 }
 
@@ -78,7 +70,7 @@ RealtimePresetState makeRealtimePresetState(const preset::RuntimePreset &preset)
     const auto beatCount = preset.pattern.beats.size();
     if (beatCount == 0 || beatCount > RealtimePresetState::maximumBeatCount || preset.meter.numerator <= 0 ||
         static_cast<std::uint64_t>(preset.meter.numerator) != beatCount ||
-        !isSupportedDenominator(preset.meter.denominator) || !std::isfinite(preset.sound.volume) ||
+        !timing::isSupportedDenominator(preset.meter.denominator) || !std::isfinite(preset.sound.volume) ||
         preset.sound.volume < 0.0 || preset.sound.volume > 1.0 || preset.meter.grouping.empty())
     {
         return state;
@@ -92,14 +84,14 @@ RealtimePresetState makeRealtimePresetState(const preset::RuntimePreset &preset)
     switch (preset.subdivision.mode)
     {
     case preset::SubdivisionMode::none:
-        if (preset.subdivision.partsPerBeat != 1)
+        if (preset.subdivision.partsPerBeat != timing::unsubdividedPartsPerBeat)
             return {};
-        state.subdivisionsPerBeat = 1;
+        state.subdivisionsPerBeat = timing::unsubdividedPartsPerBeat;
         break;
     case preset::SubdivisionMode::triplet:
-        if (preset.subdivision.partsPerBeat != 3)
+        if (preset.subdivision.partsPerBeat != timing::tripletPartsPerBeat)
             return {};
-        state.subdivisionsPerBeat = 3;
+        state.subdivisionsPerBeat = timing::tripletPartsPerBeat;
         break;
     default:
         return {};

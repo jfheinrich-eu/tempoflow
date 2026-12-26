@@ -1,5 +1,7 @@
 #pragma once
 
+#include "timing/MusicalTiming.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -58,7 +60,8 @@ struct BeatSchedule final
 class BeatScheduler final
 {
   public:
-    [[nodiscard]] BeatSchedule schedule(const HostTiming &timing, int subdivisionsPerBeat = 1) noexcept;
+    [[nodiscard]] BeatSchedule schedule(const HostTiming &timing,
+                                        int subdivisionsPerBeat = unsubdividedPartsPerBeat) noexcept;
     void reset() noexcept;
 
   private:

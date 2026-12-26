@@ -58,6 +58,7 @@ add_library(
     STATIC
         src/timing/BeatScheduler.cpp
         src/timing/BeatScheduler.h
+        src/timing/MusicalTiming.h
 )
 
 target_include_directories(

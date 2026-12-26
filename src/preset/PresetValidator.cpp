@@ -1,4 +1,5 @@
 #include "PresetValidator.h"
+#include "timing/MusicalTiming.h"
 
 #include <array>
 #include <cmath>
@@ -216,9 +217,25 @@ void require(bool condition, juce::String message, Errors &errors)
 [[nodiscard]] bool isValidDateTime(const juce::String &value)
 {
     const auto text = value.toStdString();
-    constexpr std::size_t minimumDateTimeLength = 20;
-    if (text.size() < minimumDateTimeLength || text.at(4) != '-' || text.at(7) != '-' ||
-        (text.at(10) != 'T' && text.at(10) != 't') || text.at(13) != ':' || text.at(16) != ':')
+    // RFC 3339: YYYY-MM-DDThh:mm:ss followed by a zone or fractional seconds.
+    constexpr std::size_t yearDigits = 4;
+    constexpr std::size_t fieldDigits = 2;
+    constexpr std::size_t monthOffset = 5;
+    constexpr std::size_t dayOffset = 8;
+    constexpr std::size_t hourOffset = 11;
+    constexpr std::size_t minuteOffset = 14;
+    constexpr std::size_t secondOffset = 17;
+    constexpr std::size_t dateTimeWithoutZoneLength = 19;
+    constexpr std::size_t minimumDateTimeLength = dateTimeWithoutZoneLength + 1;
+    constexpr int monthsPerYear = 12;
+    constexpr int maximumHour = 23;
+    constexpr int maximumMinute = 59;
+    constexpr int maximumSecondIncludingLeapSecond = 60;
+    constexpr int february = 2;
+    constexpr int leapFebruaryDays = 29;
+    if (text.size() < minimumDateTimeLength || text.at(monthOffset - 1) != '-' || text.at(dayOffset - 1) != '-' ||
+        (text.at(hourOffset - 1) != 'T' && text.at(hourOffset - 1) != 't') || text.at(minuteOffset - 1) != ':' ||
+        text.at(secondOffset - 1) != ':')
         return false;
 
     int year = 0;
@@ -227,20 +244,24 @@ void require(bool condition, juce::String message, Errors &errors)
     int hour = 0;
     int minute = 0;
     int second = 0;
-    if (!parseFixedDigits(text, 0, 4, year) || !parseFixedDigits(text, 5, 2, month) ||
-        !parseFixedDigits(text, 8, 2, day) || !parseFixedDigits(text, 11, 2, hour) ||
-        !parseFixedDigits(text, 14, 2, minute) || !parseFixedDigits(text, 17, 2, second))
+    if (!parseFixedDigits(text, 0, yearDigits, year) || !parseFixedDigits(text, monthOffset, fieldDigits, month) ||
+        !parseFixedDigits(text, dayOffset, fieldDigits, day) ||
+        !parseFixedDigits(text, hourOffset, fieldDigits, hour) ||
+        !parseFixedDigits(text, minuteOffset, fieldDigits, minute) ||
+        !parseFixedDigits(text, secondOffset, fieldDigits, second))
         return false;
 
-    if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 60)
+    if (month < 1 || month > monthsPerYear || hour > maximumHour || minute > maximumMinute ||
+        second > maximumSecondIncludingLeapSecond)
         return false;
 
     constexpr std::array daysPerMonth{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    const auto maximumDay = month == 2 && isLeapYear(year) ? 29 : daysPerMonth.at(static_cast<std::size_t>(month - 1));
+    const auto maximumDay =
+        month == february && isLeapYear(year) ? leapFebruaryDays : daysPerMonth.at(static_cast<std::size_t>(month - 1));
     if (day < 1 || day > maximumDay)
         return false;
 
-    std::size_t position = 19;
+    std::size_t position = dateTimeWithoutZoneLength;
     if (text.at(position) == '.')
     {
         const auto fractionStart = ++position;
@@ -258,16 +279,19 @@ void require(bool condition, juce::String message, Errors &errors)
         return position + 1 == text.size();
 
     constexpr std::size_t offsetLength = 6;
+    constexpr std::size_t offsetHourStart = 1;
+    constexpr std::size_t offsetMinuteStart = offsetHourStart + fieldDigits + 1;
     if ((text.at(position) != '+' && text.at(position) != '-') || text.size() - position != offsetLength ||
-        text.at(position + 3) != ':')
+        text.at(position + offsetMinuteStart - 1) != ':')
         return false;
 
     int offsetHour = 0;
     int offsetMinute = 0;
-    if (!parseFixedDigits(text, position + 1, 2, offsetHour) || !parseFixedDigits(text, position + 4, 2, offsetMinute))
+    if (!parseFixedDigits(text, position + offsetHourStart, fieldDigits, offsetHour) ||
+        !parseFixedDigits(text, position + offsetMinuteStart, fieldDigits, offsetMinute))
         return false;
 
-    return offsetHour <= 23 && offsetMinute <= 59;
+    return offsetHour <= maximumHour && offsetMinute <= maximumMinute;
 }
 
 void validateOptionalString(juce::DynamicObject &object, const juce::Identifier &name, Errors &errors)
@@ -321,7 +345,8 @@ void validateTempo(juce::DynamicObject &tempo, Errors &errors)
 {
     const auto bpm = tempo.getProperty("bpm");
     const auto numericBpm = isNumber(bpm) ? static_cast<double>(bpm) : 0.0;
-    require(isNumber(bpm) && std::isfinite(numericBpm) && numericBpm >= 20.0 && numericBpm <= 300.0,
+    require(isNumber(bpm) && std::isfinite(numericBpm) && numericBpm >= minimumPresetBpm &&
+                numericBpm <= maximumPresetBpm,
             "tempo.bpm must be a finite number from 20 through 300", errors);
 }
 
@@ -337,7 +362,7 @@ juce::int64 validateMeter(juce::DynamicObject &meter, Errors &errors)
 
     juce::int64 denominator = 0;
     const auto hasValidDenominator = getInteger(denominatorValue, denominator);
-    require(hasValidDenominator && (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16),
+    require(hasValidDenominator && timing::isSupportedDenominator(denominator),
             "meter.denominator must be 2, 4, 8, or 16", errors);
 
     if (!groupingValue.isArray() || groupingValue.getArray()->isEmpty())
@@ -382,7 +407,8 @@ void validateSubdivision(juce::DynamicObject &subdivision, Errors &errors)
     }
 
     const auto modeText = mode.toString();
-    require((modeText == "none" && parts == 1) || (modeText == "triplet" && parts == 3),
+    require((modeText == "none" && parts == timing::unsubdividedPartsPerBeat) ||
+                (modeText == "triplet" && parts == timing::tripletPartsPerBeat),
             "subdivision must be none/1 or triplet/3", errors);
 }
 

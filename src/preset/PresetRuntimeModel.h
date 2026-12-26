@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PresetFileIO.h"
+#include "timing/MusicalTiming.h"
 
 #include <juce_core/juce_core.h>
 
@@ -41,7 +42,7 @@ struct RuntimeMeter final
 struct RuntimeSubdivision final
 {
     SubdivisionMode mode = SubdivisionMode::none;
-    std::int64_t partsPerBeat = 1;
+    std::int64_t partsPerBeat = timing::unsubdividedPartsPerBeat;
 };
 
 struct RuntimeBeat final

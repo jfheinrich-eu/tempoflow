@@ -21,6 +21,8 @@ namespace tempoflow::preset
 {
 namespace
 {
+constexpr std::size_t readBufferSizeBytes = 64 * 1024;
+
 struct PendingDirectory
 {
     juce::File directory;
@@ -245,7 +247,7 @@ PresetFileReadResult readPresetFileBounded(const juce::File &file)
     }
 
     juce::MemoryBlock bytes;
-    std::array<std::byte, 64 * 1024> buffer{};
+    std::array<std::byte, readBufferSizeBytes> buffer{};
     constexpr auto maximumReadBytes = static_cast<std::size_t>(maximumPresetFileSizeBytes) + 1;
 
     while (bytes.getSize() < maximumReadBytes)
@@ -291,7 +293,7 @@ PresetFileReadResult readPresetFileBounded(const juce::File &file)
     }
 
     juce::MemoryBlock bytes;
-    std::array<std::byte, 64 * 1024> buffer{};
+    std::array<std::byte, readBufferSizeBytes> buffer{};
     constexpr auto maximumReadBytes = static_cast<std::size_t>(maximumPresetFileSizeBytes) + 1;
 
     while (bytes.getSize() < maximumReadBytes)

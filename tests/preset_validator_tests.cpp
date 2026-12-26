@@ -308,7 +308,14 @@ int main()
                                                 "\"numerator\": 5, \"denominator\": 4, \"grouping\": [1, 1, 1, 1, 1]"),
                             "missing beat");
     passed &= expectInvalid(validPreset.replaceFirstOccurrenceOf("\"normal\"", "\"laser\""), "unsupported click");
+    passed &= expectValid(validPreset.replace("\"bpm\": 120", "\"bpm\": 20"), "minimum supported preset tempo");
+    passed &= expectValid(validPreset.replace("\"bpm\": 120", "\"bpm\": 300"), "maximum supported preset tempo");
+    passed &= expectInvalid(validPreset.replace("\"bpm\": 120", "\"bpm\": 19.99"), "tempo below minimum");
     passed &= expectInvalid(validPreset.replace("\"bpm\": 120", "\"bpm\": 301"), "out-of-range tempo");
+    passed &= expectValid(validPreset.replace("\"denominator\": 4", "\"denominator\": 2"), "half-note meter");
+    passed &= expectValid(validPreset.replace("\"denominator\": 4", "\"denominator\": 8"), "eighth-note meter");
+    passed &= expectValid(validPreset.replace("\"denominator\": 4", "\"denominator\": 16"), "sixteenth-note meter");
+    passed &= expectInvalid(validPreset.replace("\"denominator\": 4", "\"denominator\": 3"), "unsupported meter");
     passed &= expectInvalid(validPreset.replace("\"volume\": 0.8", "\"volume\": 1.1"), "out-of-range volume");
     passed &= expectInvalid(validPreset.replace("\"schemaVersion\": \"1.0.0\"", "\"schemaVersion\": \"2.0.0\""),
                             "unsupported schema major version");
