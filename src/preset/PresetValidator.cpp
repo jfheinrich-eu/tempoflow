@@ -76,11 +76,11 @@ void require(bool condition, juce::String message, Errors &errors)
 
             ++containerCount;
             if (containerCount > maximumJsonContainerCount)
-                return "JSON exceeds the 2048-container limit";
+                return "JSON exceeds the " + juce::String(maximumJsonContainerCount) + "-container limit";
 
             containers.push_back({character});
             if (containers.size() > maximumJsonNestingDepth)
-                return "JSON exceeds the 32-level nesting limit";
+                return "JSON exceeds the " + juce::String(maximumJsonNestingDepth) + "-level nesting limit";
             continue;
         }
 
@@ -90,9 +90,9 @@ void require(bool condition, juce::String message, Errors &errors)
             ++object.propertyCount;
             ++totalPropertyCount;
             if (object.propertyCount > maximumJsonPropertiesPerObject)
-                return "JSON object exceeds the 256-property limit";
+                return "JSON object exceeds the " + juce::String(maximumJsonPropertiesPerObject) + "-property limit";
             if (totalPropertyCount > maximumJsonTotalProperties)
-                return "JSON exceeds the 8192-property total limit";
+                return "JSON exceeds the " + juce::String(maximumJsonTotalProperties) + "-property total limit";
             continue;
         }
 
@@ -117,9 +117,10 @@ void require(bool condition, juce::String message, Errors &errors)
             {
                 const auto elementCount = completed.commaCount + 1;
                 if (elementCount > maximumJsonArrayElements)
-                    return "JSON array exceeds the 4096-element limit";
+                    return "JSON array exceeds the " + juce::String(maximumJsonArrayElements) + "-element limit";
                 if (totalArrayElementCount > maximumJsonTotalArrayElements - elementCount)
-                    return "JSON exceeds the 16384-array-element total limit";
+                    return "JSON exceeds the " + juce::String(maximumJsonTotalArrayElements) +
+                           "-array-element total limit";
                 totalArrayElementCount += elementCount;
             }
             continue;
@@ -193,7 +194,10 @@ void require(bool condition, juce::String message, Errors &errors)
 
 [[nodiscard]] bool isLeapYear(int year) noexcept
 {
-    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    constexpr int leapYearInterval = 4;
+    constexpr int centuryInterval = 100;
+    constexpr int leapCenturyInterval = 400;
+    return year % leapYearInterval == 0 && (year % centuryInterval != 0 || year % leapCenturyInterval == 0);
 }
 
 [[nodiscard]] bool parseFixedDigits(std::string_view text, std::size_t offset, std::size_t count, int &result) noexcept
@@ -201,6 +205,7 @@ void require(bool condition, juce::String message, Errors &errors)
     if (offset > text.size() || count > text.size() - offset)
         return false;
 
+    constexpr int decimalRadix = 10;
     result = 0;
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -208,7 +213,7 @@ void require(bool condition, juce::String message, Errors &errors)
         if (character < '0' || character > '9')
             return false;
 
-        result = result * 10 + (character - '0');
+        result = result * decimalRadix + (character - '0');
     }
 
     return true;
@@ -345,9 +350,11 @@ void validateTempo(juce::DynamicObject &tempo, Errors &errors)
 {
     const auto bpm = tempo.getProperty("bpm");
     const auto numericBpm = isNumber(bpm) ? static_cast<double>(bpm) : 0.0;
-    require(isNumber(bpm) && std::isfinite(numericBpm) && numericBpm >= minimumPresetBpm &&
-                numericBpm <= maximumPresetBpm,
-            "tempo.bpm must be a finite number from 20 through 300", errors);
+    if (!isNumber(bpm) || !std::isfinite(numericBpm) || numericBpm < minimumPresetBpm || numericBpm > maximumPresetBpm)
+    {
+        errors.push_back("tempo.bpm must be a finite number from " + juce::String(minimumPresetBpm) + " through " +
+                         juce::String(maximumPresetBpm));
+    }
 }
 
 juce::int64 validateMeter(juce::DynamicObject &meter, Errors &errors)
@@ -362,8 +369,13 @@ juce::int64 validateMeter(juce::DynamicObject &meter, Errors &errors)
 
     juce::int64 denominator = 0;
     const auto hasValidDenominator = getInteger(denominatorValue, denominator);
-    require(hasValidDenominator && timing::isSupportedDenominator(denominator),
-            "meter.denominator must be 2, 4, 8, or 16", errors);
+    if (!hasValidDenominator || !timing::isSupportedDenominator(denominator))
+    {
+        errors.push_back("meter.denominator must be " + juce::String(timing::halfNoteDenominator) + ", " +
+                         juce::String(timing::quarterNoteDenominator) + ", " +
+                         juce::String(timing::eighthNoteDenominator) + ", or " +
+                         juce::String(timing::sixteenthNoteDenominator));
+    }
 
     if (!groupingValue.isArray() || groupingValue.getArray()->isEmpty())
     {
@@ -407,9 +419,13 @@ void validateSubdivision(juce::DynamicObject &subdivision, Errors &errors)
     }
 
     const auto modeText = mode.toString();
-    require((modeText == "none" && parts == timing::unsubdividedPartsPerBeat) ||
-                (modeText == "triplet" && parts == timing::tripletPartsPerBeat),
-            "subdivision must be none/1 or triplet/3", errors);
+    const auto matchesMode = (modeText == "none" && parts == timing::unsubdividedPartsPerBeat) ||
+                             (modeText == "triplet" && parts == timing::tripletPartsPerBeat);
+    if (!matchesMode)
+    {
+        errors.push_back("subdivision must be none/" + juce::String(timing::unsubdividedPartsPerBeat) + " or triplet/" +
+                         juce::String(timing::tripletPartsPerBeat));
+    }
 }
 
 void validatePattern(juce::DynamicObject &pattern, juce::int64 numerator, Errors &errors)
@@ -485,7 +501,7 @@ ValidationResult validatePresetJson(const juce::String &jsonText)
 
     if (jsonText.getNumBytesAsUTF8() > maximumPresetFileSizeBytes)
     {
-        validation.errors.push_back("Preset exceeds the 1 MiB size limit");
+        validation.errors.push_back("Preset exceeds the " + juce::String(maximumPresetFileSizeMiB) + " MiB size limit");
         return validation;
     }
 

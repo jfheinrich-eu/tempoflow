@@ -44,7 +44,7 @@ Use the repository `/commit` skill when Copilot should prepare the groups intera
 The repository uses two checks:
 
 - `.githooks/commit-msg` rejects invalid messages before a local commit is created.
-- `.github/workflows/commit-policy.yml` validates every commit in a pull request.
+- `.github/workflows/commit-policy.yml` validates every non-merge commit in a pull request. Merge commits are skipped based on their parent count, not their subject text; a range containing only merge commits passes without message validation.
 
 Run the development setup script once per clone to activate the version-controlled hooks:
 

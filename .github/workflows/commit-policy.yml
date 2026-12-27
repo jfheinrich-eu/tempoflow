@@ -28,20 +28,4 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EVENT_SHA: ${{ github.sha }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:BASE_SHA)) {
-            $commits = @($env:EVENT_SHA)
-          }
-          else {
-            $commits = @(git rev-list "$env:BASE_SHA..$env:PR_HEAD_SHA")
-          }
-
-          if ($commits.Count -eq 0) {
-            throw 'No commits were found for policy validation.'
-          }
-
-          foreach ($commit in $commits) {
-            $message = (git show --no-patch --format=%B $commit) -join "`n"
-            Write-Output "Validating commit $commit"
-            .\scripts\validate-commit-message.ps1 -MessageText $message
-          }
+        run: .\scripts\validate-commit-range.ps1 -BaseSha $env:BASE_SHA -PrHeadSha $env:PR_HEAD_SHA -EventSha $env:EVENT_SHA

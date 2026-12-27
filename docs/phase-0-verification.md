@@ -80,3 +80,143 @@ Local work awaits review/atomic signed-off commits and PR checks; do not
 close #44/#52/#53 based only on the working tree. #5 remains open until the
 approved dependency and reachability checks are completed. Do not publish
 the 0.1.0 package or update the installed plug-in without separate approval.
+
+## Issue #44 follow-up audit (2026-12-26)
+
+PR [#68](https://github.com/jfheinrich-eu/tempoflow/pull/68) merged as
+`cfe4d959c2dbdaa6dad750afe07c5b268bd75a88`. That clean revision is
+this follow-up's baseline. The follow-up is on
+`refactor/issue-44-constant-audit`; no commit or publication has been
+created yet. The earlier phase record above describes the pre-merge state.
+
+### Scope and retained behavior
+
+- Reviewed all 23 tracked project-owned C/C++ files (15 translation units,
+  eight headers), not fetched JUCE/VST3 SDK or generated code.
+- Named [the state exchange's invalid slot](../src/plugin/PluginPresetState.h)
+  without changing its atomics, memory orders, capacity or allocation behavior.
+- [PresetValidator.h](../src/preset/PresetValidator.h) and
+  [PresetFileIO.h](../src/preset/PresetFileIO.h) now express KiB/MiB and
+  size limits in correctly typed arithmetic. File, JSON, tempo, meter,
+  subdivision and host-state diagnostics use the authoritative limits;
+  the existing diagnostic wording and values are retained. The parsing and
+  filesystem policies are unchanged.
+- [PresetValidator.cpp](../src/preset/PresetValidator.cpp) names Gregorian
+  leap-year intervals and decimal radix. Regression tests exercise the
+  century exception (1900 rejected, 2000 accepted) and check exact existing
+  diagnostics for relevant invalid inputs.
+- Shared test setup values, thresholds and related block positions are named.
+  Independent test expectations remain independent of production constants.
+  No timing algorithm, VST3 identity, schema, reference preset or dependency
+  pin was changed. Issues #45 and #67 are not fixed here.
+
+### Static-analysis evidence
+
+Clang-Tidy 22.1.3, Windows x64, C++17, with the repository's complete,
+unchanged `.clang-tidy` configuration. For every tracked `.cpp` file the
+include directories and preprocessor definitions were taken from its
+CMake-generated `build/windows-x64-debug/TempoFlow*.vcxproj` target's
+`Debug|x64` `ClCompile` settings (MSBuild inherited placeholders omitted).
+The first-party header filter covers the four project source directories.
+This is not a native macOS analysis.
+
+From Developer PowerShell for VS 18, the invocation pattern was:
+
+```powershell
+clang-tidy <translation-unit> '--header-filter=.*[/\\]src[/\\](audio|plugin|preset|timing)[/\\].*' -- --target=x86_64-pc-windows-msvc -std=c++17 -fms-compatibility -fms-extensions <target-includes-and-defines>
+```
+
+The local audit runner and raw per-translation-unit logs are under ignored
+`build/issue44-audit/`. Every translation unit completed with exit 0 and no
+compiler errors on the baseline and candidate. After the last small
+style refinements, the four changed translation units were rechecked with
+identical settings; the unchanged results were retained.
+
+| Diagnostic measure | Baseline | Follow-up |
+| --- | ---: | ---: |
+| All emitted first-party warning occurrences (including repeated headers) | 1098 | 1035 |
+| Unique source path, line, column, message, and check | 830 | 779 |
+| Magic-number warning occurrences | 100 | 59 |
+| Production and CLI magic-number warnings | 3 | 0 |
+| Test magic-number warnings | 97 | 59 |
+
+Comparing unique warning multiplicities by normalized path, message and
+check (ignoring line shifts), the final candidate has no increased warning
+signature counts. This comparison is not proof of complete correctness.
+The invalid-slot sentinel was found by semantic review because the analyzer
+accepts common literals such as `-1` by default. No blanket suppression,
+warning-policy change, third-party edit or automatic mass refactor was used.
+
+### Remaining test literals and acceptance disposition
+
+The 59 magic-number diagnostics are intentionally confined to these test
+fixtures under the explicit test-data exception in #44. Each category was
+reviewed; changing them to production constants would weaken independent
+expectations, and naming every individual meter or beat position would
+make the fixture less readable.
+
+| Test file | Count | Disposition |
+| --- | ---: | --- |
+| [host_timing_tests.cpp](../tests/host_timing_tests.cpp) | 8 | Independent expected event count and exact sample offsets for multiple meters, seeks and tempo changes. |
+| [plugin_processor_tests.cpp](../tests/plugin_processor_tests.cpp) | 49 | Concrete MIDI/audio input, position, meter and beat fixtures; independent expected level and tolerance; intentionally invalid state and distinct state-exchange volumes. |
+| [preset_runtime_model_tests.cpp](../tests/preset_runtime_model_tests.cpp) | 2 | Independent expected decoded BPM and volume from the JSON fixture. |
+| [click_engine_tests.cpp](../tests/click_engine_tests.cpp), [preset_validator_tests.cpp](../tests/preset_validator_tests.cpp) | 0 | Shared fixture values and relevant test limits named; JSON and diagnostic text remain explicit test data. |
+
+The semantic review also retained self-explanatory zero/one values,
+normalised audio formulas, the POSIX invalid descriptor convention, and
+literal JSON/schema and regular-expression data. These are not shared
+unnamed configurable limits.
+
+The remaining general Clang-Tidy messages include pre-existing style,
+include, bounds, and other advisory checks. The repository does not treat
+warnings as errors; a successful process exit does not establish a
+warning-free baseline. Review and track these diagnostics separately
+rather than suppress or claim them resolved. Maintainer acceptance of the
+exception and separate tracking is required before marking the original
+static-analysis criterion complete.
+
+### Final verification and remaining gates
+
+| Check | Result |
+| --- | --- |
+| Windows x64 Debug/Release configure and final rebuild | PASS |
+| Windows x64 CTest Debug/Release | PASS, 8/8 each |
+| Factory VST3 presets | PASS, all seven generated and round-tripped in each configuration |
+| Toolchain | PASS, JUCE 9.0.2 |
+| Final Release Steinberg VST3 Validator | PASS, 47/47; same component ID, mono, no event buses |
+| Repository format, Markdown lint and Git whitespace | PASS |
+| macOS Release, branch CI, CodeQL, coverage | Pending follow-up PR; baseline CI passed on merge commit |
+| macOS Debug | Not run; existing CI uses Release only |
+| Full host/manual qualification | Not run; out of scope for this behavior-preserving maintenance change |
+
+Commands executed on the Windows checkout:
+
+```powershell
+.\scripts\verify-format.ps1
+npm run lint:markdown
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug
+cmake --preset windows-x64-release
+cmake --build --preset windows-x64-release
+ctest --preset windows-x64-release
+. .\scripts\invoke-vstvalidator.ps1
+Invoke-VstValidator '.\build\windows-x64-release\TempoFlowPlugin_artefacts\Release\VST3\TempoFlow.vst3'
+git diff --check
+```
+
+To collect the missing macOS Debug evidence on a suitable Mac, use the
+existing presets at the exact candidate revision:
+
+```sh
+cmake --preset macos-universal-debug
+cmake --build --preset macos-universal-debug
+ctest --preset macos-universal-debug
+```
+
+The accepted 0.1.0 installer hash remains
+`DC69E2956B3C2AF208835A51A643C5DA234B22082D6A5381D274B93113A66127`.
+No installer or live rig deployment was performed. Keep #44 open until
+review, the follow-up PR checks and the remaining acceptance decisions
+are recorded; do not mark the broad static-analysis or macOS Debug gate
+as passed without evidence.

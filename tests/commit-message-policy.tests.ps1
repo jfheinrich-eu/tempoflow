@@ -5,6 +5,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $validator = Join-Path $PSScriptRoot '..\scripts\validate-commit-message.ps1'
+$rangeValidator = Join-Path $PSScriptRoot '..\scripts\validate-commit-range.ps1'
 $shell = (Get-Process -Id $PID).Path
 
 $cases = @(
@@ -55,5 +56,71 @@ if ($failures.Count -gt 0) {
     throw "Commit message policy test failures: $($failures -join ', ')"
 }
 
-Write-Output "Commit message policy tests passed: $($cases.Count) cases."
+$fixtureDirectory = Join-Path ([System.IO.Path]::GetTempPath()) "tempoflow-commit-policy-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $fixtureDirectory | Out-Null
+
+function Invoke-GitFixture {
+    param([string[]] $Arguments)
+
+    $output = & git -C $fixtureDirectory @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Git fixture command failed: git $($Arguments -join ' ')"
+    }
+
+    return ($output | Select-Object -Last 1)
+}
+
+function Test-CommitRange {
+    param(
+        [string] $Base,
+        [string] $Head
+    )
+
+    Push-Location $fixtureDirectory
+    try {
+        & $shell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $rangeValidator `
+            -BaseSha $Base -PrHeadSha $Head -EventSha $Head *> $null
+        return ($LASTEXITCODE -eq 0)
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+try {
+    Invoke-GitFixture @('init', '--quiet')
+    Invoke-GitFixture @('config', 'user.name', 'Policy Test')
+    Invoke-GitFixture @('config', 'user.email', 'policy-test@example.com')
+    Invoke-GitFixture @('commit', '--allow-empty', '--quiet', '-m', 'docs: create policy fixture', '-m', 'Signed-off-by: Policy Test <policy-test@example.com>')
+
+    $base = Invoke-GitFixture @('rev-parse', 'HEAD')
+    $tree = Invoke-GitFixture @('rev-parse', "$base^{tree}")
+    $parentA = Invoke-GitFixture @('commit-tree', $tree, '-p', $base, '-m', 'docs: fixture parent A')
+    $parentB = Invoke-GitFixture @('commit-tree', $tree, '-p', $base, '-m', 'docs: fixture parent B')
+    $mergeBase = Invoke-GitFixture @('commit-tree', $tree, '-p', $parentA, '-p', $parentB, '-m', 'Merge fixture base')
+    $mergeHead = Invoke-GitFixture @('commit-tree', $tree, '-p', $parentA, '-p', $parentB, '-m', "Merge branch 'main' into fixture")
+
+    if (-not (Test-CommitRange -Base $mergeBase -Head $mergeHead)) {
+        $failures.Add('skips a range containing only merge commits')
+    }
+
+    $validHead = Invoke-GitFixture @('commit-tree', $tree, '-p', $mergeBase, '-m', 'docs: validate regular commits', '-m', 'Signed-off-by: Policy Test <policy-test@example.com>')
+    if (-not (Test-CommitRange -Base $mergeBase -Head $validHead)) {
+        $failures.Add('validates regular commits in the pull request range')
+    }
+
+    $invalidHead = Invoke-GitFixture @('commit-tree', $tree, '-p', $mergeBase, '-m', 'Invalid commit message')
+    if (Test-CommitRange -Base $mergeBase -Head $invalidHead) {
+        $failures.Add('rejects invalid regular commits in the pull request range')
+    }
+}
+finally {
+    Remove-Item -LiteralPath $fixtureDirectory -Recurse -Force
+}
+
+if ($failures.Count -gt 0) {
+    throw "Commit message policy test failures: $($failures -join ', ')"
+}
+
+Write-Output "Commit message policy tests passed: $($cases.Count + 3) cases."
 exit 0

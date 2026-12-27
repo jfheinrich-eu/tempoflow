@@ -49,10 +49,11 @@ class PluginPresetStateExchange final
     };
 
     static constexpr int slotCount = 3;
+    static constexpr int invalidSlotIndex = -1;
 
     std::array<Slot, slotCount> slots{};
     std::atomic<int> activeSlot{0};
-    std::atomic<int> readerSlot{-1};
+    std::atomic<int> readerSlot{invalidSlotIndex};
     std::atomic<std::uint64_t> publishedGeneration{0};
 };
 } // namespace tempoflow::plugin

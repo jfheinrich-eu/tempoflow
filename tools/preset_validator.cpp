@@ -44,7 +44,8 @@ int main(int argc, char *argv[])
 
         if (totalBytesRead > tempoflow::preset::maximumTotalPresetBytes - readResult.bytesRead)
         {
-            std::cerr << "Preset processing exceeds the 16 MiB cumulative size limit\n";
+            std::cerr << "Preset processing exceeds the " << tempoflow::preset::maximumTotalPresetMiB
+                      << " MiB cumulative size limit\n";
             allValid = false;
             break;
         }
