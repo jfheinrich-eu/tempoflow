@@ -12,7 +12,7 @@ The bot approval workflow accepts a pull request only when all of these conditio
 - the pull request is not a draft;
 - the source branch belongs to this repository, not a fork;
 - the evaluated commit is still the current pull-request head;
-- `windows-build-and-test`, `validate`, and `Analyze C++` completed successfully;
+- `windows-build-and-test`, `macos-universal-acceptance`, `validate`, and `Analyze C++` completed successfully;
 - `jfheinrich-bot` has not already approved the same head commit.
 
 The workflow does not check out or execute pull-request code. It runs from the default branch after the required workflows complete.
@@ -75,3 +75,40 @@ the run and its expected path labels, and confirm manually assigned
 release labels are preserved. Then verify an ordinary automatic run
 after a subsequent PR's Commit policy completes. A real fork PR remains
 a separate acceptance case.
+
+## macOS runner resilience
+
+CI first requests `macos-15` (ARM64). After cancellation before runner
+allocation, the Ubuntu classifier reads the exact workflow attempt's job
+and check annotations with read-only permissions. Only the observed hosted
+runner acquisition failure together with the ARM64 capacity notice,
+runner ID zero, empty runner name and no executed steps permits one
+ARM64 retry. A second identical failure permits one `macos-15-intel`
+fallback. Unknown failures, API errors, manual cancellation and build or
+test failures do not permit fallback.
+
+All attempts use the [same composite action](../.github/actions/macos-universal/action.yml):
+assert native architecture, configure and build Universal Release, run
+CTest and toolchain verification, and verify both Mach-O slices using
+`lipo`. Windows runs independently, without being repeated by this path.
+The [policy](../scripts/macos-ci-policy.ps1) is exercised by
+[regression tests](../tests/macos-ci-policy.tests.ps1) in Windows CI.
+
+The stable `macos-universal-acceptance` check succeeds only on a full
+ARM64 primary or retry, or an Intel success after two independently
+proven capacity failures. A skipped, failed or cancelled classifier
+cannot authorize fallback. Cancelled attempts remain visible; GitHub
+may report the overall workflow as failed even when the acceptance check
+passes. Bot approval requires the acceptance check in addition to Windows,
+Commit policy and CodeQL. The new bot requirement takes effect after merge
+to the default branch. The Intel fallback verifies a Universal binary and
+native Intel tests, not native ARM64 behavior; a successful ARM64 native
+test remains required for release qualification.
+
+The classifier deliberately matches the observed GitHub annotation wording
+exactly. A changed API or annotation fails closed and needs review.
+Verify the first actual CI run, including dependent-job behavior after an
+allocation cancellation. If no real capacity incident occurs, the alternate
+paths remain fixture-tested rather than live-proven. Requiring the stable
+acceptance check in the repository ruleset is a separate configuration
+decision after the workflow is deployed and verified.

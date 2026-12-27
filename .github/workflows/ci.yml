@@ -19,6 +19,9 @@ jobs:
       - name: Verify repository formatting
         shell: pwsh
         run: .\scripts\verify-format.ps1
+      - name: Test macOS runner resilience policy
+        shell: pwsh
+        run: .\tests\macos-ci-policy.tests.ps1
       - name: Configure
         run: cmake --preset windows-x64-release -B build/ci
       - name: Build
@@ -57,49 +60,133 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  macos-universal-build-and-test:
+  macos-primary:
+    name: macos-primary
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Configure
-        run: cmake --preset macos-universal-release
-      - name: Build
-        run: cmake --build --preset macos-universal-release
-      - name: Test
-        run: ctest --preset macos-universal-release
-      - name: Run toolchain check
-        shell: bash
-        run: |
-          toolchain_check=$(find \
-            build/macos-universal-release/TempoFlowToolchainCheck_artefacts/Release \
-            -type f -perm -111 -print -quit)
-          if [[ -z "$toolchain_check" ]]; then
-            echo "TempoFlow toolchain check executable was not found." >&2
-            exit 1
-          fi
-          "$toolchain_check"
-      - name: Verify universal Mach-O binaries
-        shell: bash
-        run: |
-          plugin_binary="build/macos-universal-release/TempoFlowPlugin_artefacts/Release/VST3/TempoFlow.vst3/Contents/MacOS/TempoFlow"
-          if [[ ! -f "$plugin_binary" ]]; then
-            echo "TempoFlow VST3 executable was not found: $plugin_binary" >&2
-            exit 1
-          fi
+        with:
+          persist-credentials: false
+      - name: Build and verify macOS Universal
+        uses: ./.github/actions/macos-universal
+        with:
+          expected-architecture: arm64
 
-          verified=0
-          while IFS= read -r -d '' binary; do
-            if file "$binary" | grep -q 'Mach-O'; then
-              lipo "$binary" -verify_arch arm64 x86_64
-              echo "$binary: $(lipo "$binary" -archs)"
-              verified=$((verified + 1))
-            fi
-          done < <(find build/macos-universal-release \
-            -path '*_artefacts/Release/*' -type f -perm -111 -print0)
+  classify-macos-primary:
+    needs: macos-primary
+    if: ${{ always() && !cancelled() && needs.macos-primary.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      capacity: ${{ steps.classify.outputs.capacity }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Classify runner allocation failure
+        id: classify
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./scripts/macos-ci-policy.ps1
+          $capacity = Get-MacosRunnerCapacityDecision -JobName macos-primary -Repository $env:GITHUB_REPOSITORY -RunId $env:GITHUB_RUN_ID -Attempt $env:GITHUB_RUN_ATTEMPT
+          "capacity=$($capacity.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
-          if [[ $verified -eq 0 ]]; then
-            echo "No project Mach-O executables were found for architecture verification." >&2
-            exit 1
-          fi
+  macos-retry:
+    name: macos-retry
+    needs: [macos-primary, classify-macos-primary]
+    if: ${{ always() && !cancelled() && needs.macos-primary.result == 'cancelled' && needs.classify-macos-primary.result == 'success' && needs.classify-macos-primary.outputs.capacity == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build and verify macOS Universal
+        uses: ./.github/actions/macos-universal
+        with:
+          expected-architecture: arm64
+
+  classify-macos-retry:
+    needs: macos-retry
+    if: ${{ always() && !cancelled() && needs.macos-retry.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      capacity: ${{ steps.classify.outputs.capacity }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Classify runner allocation failure
+        id: classify
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./scripts/macos-ci-policy.ps1
+          $capacity = Get-MacosRunnerCapacityDecision -JobName macos-retry -Repository $env:GITHUB_REPOSITORY -RunId $env:GITHUB_RUN_ID -Attempt $env:GITHUB_RUN_ATTEMPT
+          "capacity=$($capacity.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+  macos-intel:
+    name: macos-intel
+    needs: [macos-primary, classify-macos-primary, macos-retry, classify-macos-retry]
+    if: ${{ always() && !cancelled() && needs.macos-primary.result == 'cancelled' && needs.classify-macos-primary.result == 'success' && needs.classify-macos-primary.outputs.capacity == 'true' && needs.macos-retry.result == 'cancelled' && needs.classify-macos-retry.result == 'success' && needs.classify-macos-retry.outputs.capacity == 'true' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build and verify macOS Universal
+        uses: ./.github/actions/macos-universal
+        with:
+          expected-architecture: x86_64
+
+  macos-universal-acceptance:
+    name: macos-universal-acceptance
+    needs: [macos-primary, classify-macos-primary, macos-retry, classify-macos-retry, macos-intel]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Require a complete successful macOS build and test
+        shell: pwsh
+        env:
+          PRIMARY_RESULT: ${{ needs.macos-primary.result }}
+          PRIMARY_CLASSIFIER: ${{ needs.classify-macos-primary.result }}
+          PRIMARY_CAPACITY: ${{ needs.classify-macos-primary.outputs.capacity }}
+          RETRY_RESULT: ${{ needs.macos-retry.result }}
+          RETRY_CLASSIFIER: ${{ needs.classify-macos-retry.result }}
+          RETRY_CAPACITY: ${{ needs.classify-macos-retry.outputs.capacity }}
+          INTEL_RESULT: ${{ needs.macos-intel.result }}
+        run: |
+          . ./scripts/macos-ci-policy.ps1
+          $result = Get-MacosAcceptance -Primary $env:PRIMARY_RESULT -PrimaryClassifier $env:PRIMARY_CLASSIFIER -PrimaryCapacity $env:PRIMARY_CAPACITY -Retry $env:RETRY_RESULT -RetryClassifier $env:RETRY_CLASSIFIER -RetryCapacity $env:RETRY_CAPACITY -Intel $env:INTEL_RESULT
+          if ($result -eq 'failure') {
+            throw 'No accepted macOS build and test path completed.'
+          }
+          Write-Output "macOS acceptance: $result"
+          "macOS acceptance: $result" >> $env:GITHUB_STEP_SUMMARY
+          if ($result -eq 'intel-fallback') {
+            'Native ARM64 tests remain outstanding for release qualification.' >> $env:GITHUB_STEP_SUMMARY
+          }
