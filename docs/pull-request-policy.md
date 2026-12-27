@@ -84,8 +84,23 @@ and check annotations with read-only permissions. Only the observed hosted
 runner acquisition failure together with the ARM64 capacity notice,
 runner ID zero, empty runner name and no executed steps permits one
 ARM64 retry. A second identical failure permits one `macos-15-intel`
-fallback. Unknown failures, API errors, manual cancellation and build or
-test failures do not permit fallback.
+fallback. Unknown failures, API errors, a manually cancelled job without
+the exact capacity evidence, and build or test failures do not permit
+fallback. Any additional unrecognized annotation also denies fallback.
+
+The first live PR run
+([52090491097](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52090491097))
+confirmed that `!cancelled()` blocked the classifier after a real
+allocation cancellation. Dependent jobs therefore use `always()` with
+explicit upstream result and classifier-output checks. This allows
+classification of cancelled jobs without treating cancellation itself
+as evidence of capacity. It does not distinguish an operator cancelling
+the whole workflow after valid capacity evidence already exists.
+GitHub can retain jobs whose conditions still evaluate true during normal
+workflow cancellation. If a normal cancellation does not stop these
+jobs, use GitHub's documented
+[force-cancel endpoint](https://docs.github.com/en/rest/actions/workflow-runs#force-cancel-a-workflow-run).
+A concurrent operator cancellation remains a live acceptance case.
 
 All attempts use the [same composite action](../.github/actions/macos-universal/action.yml):
 assert native architecture, configure and build Universal Release, run
@@ -107,8 +122,10 @@ test remains required for release qualification.
 
 The classifier deliberately matches the observed GitHub annotation wording
 exactly. A changed API or annotation fails closed and needs review.
-Verify the first actual CI run, including dependent-job behavior after an
-allocation cancellation. If no real capacity incident occurs, the alternate
+After the condition correction, verify the next actual CI run, including
+dependent-job behavior after an allocation cancellation. Source-condition
+regression checks guard the workflow wiring; they do not prove GitHub's
+scheduler behavior. If no further capacity incident occurs, the alternate
 paths remain fixture-tested rather than live-proven. Requiring the stable
 acceptance check in the repository ruleset is a separate configuration
 decision after the workflow is deployed and verified.

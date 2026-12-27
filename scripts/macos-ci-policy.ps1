@@ -18,12 +18,17 @@ function Test-MacosRunnerCapacityFailure {
         $_.annotation_level -ceq 'notice' -and
         $_.message -ceq 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.'
     })
-    # Unexpected failure annotations must not be hidden by a capacity notice.
-    $otherFailures = @($Annotations | Where-Object {
-        $_.annotation_level -ceq 'failure' -and
-        $_.message -cne 'The job was not acquired by Runner of type hosted even after multiple attempts'
+    # Treat any unfamiliar annotation, including a cancellation notice, as
+    # ambiguous evidence rather than assuming it is another capacity failure.
+    $otherAnnotations = @($Annotations | Where-Object {
+        -not (
+            ($_.annotation_level -ceq 'failure' -and
+             $_.message -ceq 'The job was not acquired by Runner of type hosted even after multiple attempts') -or
+            ($_.annotation_level -ceq 'notice' -and
+             $_.message -ceq 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.')
+        )
     })
-    return ($acquisitionFailure.Count -gt 0 -and $capacityNotice.Count -gt 0 -and $otherFailures.Count -eq 0)
+    return ($acquisitionFailure.Count -gt 0 -and $capacityNotice.Count -gt 0 -and $otherAnnotations.Count -eq 0)
 }
 
 function Get-MacosRunnerCapacityDecision {

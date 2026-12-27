@@ -39,6 +39,9 @@ Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @()) $false 'no 
 Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @($annotations[0])) $false 'no capacity notice'
 Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @($annotations[1])) $false 'notice alone'
 Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @($annotations + @{ annotation_level = 'failure'; message = 'Manually cancelled' })) $false 'additional unexplained failure'
+Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @(@{ annotation_level = 'notice'; message = 'Manually cancelled' })) $false 'manual cancellation without capacity evidence'
+Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @($annotations + @{ annotation_level = 'notice'; message = 'Manually cancelled' })) $false 'ambiguous additional cancellation notice'
+Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @($annotations + @{ annotation_level = 'warning'; message = 'Unrecognized warning' })) $false 'ambiguous additional warning'
 
 $skipped = 'skipped'
 $cancelled = 'cancelled'
@@ -56,6 +59,24 @@ Assert-Equal (Get-MacosAcceptance $cancelled $success 'true' $cancelled $success
 Assert-Equal (Get-MacosAcceptance $cancelled $success 'true' $cancelled $success 'true' $skipped) 'failure' 'fallback skipped'
 Assert-Equal (Get-MacosAcceptance $skipped $skipped '' $skipped $skipped '' $skipped) 'failure' 'all skipped'
 Assert-Equal (Get-MacosAcceptance $success $skipped '' $skipped $skipped '' $success) 'failure' 'inconsistent extra attempt'
+
+# Guard the actual workflow wiring against the observed skipped-classifier
+# regression. This checks source conditions, not GitHub scheduler execution.
+$workflowPath = Join-Path (Split-Path -Parent $PSScriptRoot) '.github/workflows/ci.yml'
+$workflow = Get-Content -LiteralPath $workflowPath -Raw
+$conditions = [ordered]@{
+    'classify-macos-primary' = 'always() && needs.macos-primary.result == ''cancelled'''
+    'macos-retry' = 'always() && needs.macos-primary.result == ''cancelled'' && needs.classify-macos-primary.result == ''success'' && needs.classify-macos-primary.outputs.capacity == ''true'''
+    'classify-macos-retry' = 'always() && needs.macos-retry.result == ''cancelled'''
+    'macos-intel' = 'always() && needs.macos-primary.result == ''cancelled'' && needs.classify-macos-primary.result == ''success'' && needs.classify-macos-primary.outputs.capacity == ''true'' && needs.macos-retry.result == ''cancelled'' && needs.classify-macos-retry.result == ''success'' && needs.classify-macos-retry.outputs.capacity == ''true'''
+    'macos-universal-acceptance' = 'always()'
+}
+foreach ($name in $conditions.Keys) {
+    $jobPattern = '(?ms)^  ' + [regex]::Escape($name) + ':\r?\n(.*?)(?=^  \S[^\r\n]*:\r?$|\z)'
+    $jobMatch = [regex]::Match($workflow, $jobPattern)
+    $conditionMatch = [regex]::Match($jobMatch.Groups[1].Value, '(?m)^    if: \$\{\{ (.*?) \}\}\r?$')
+    Assert-Equal $conditionMatch.Groups[1].Value $conditions[$name] "$name scheduling condition"
+}
 
 # Exercise the exact API resolver without credentials or network.
 $script:jobFixture = New-CapacityJob
@@ -94,3 +115,7 @@ Assert-Throws { Get-MacosRunnerCapacityDecision macos-primary example/tempo 123 
 $script:jobFixture.labels = @('macos-15')
 $script:mockApiError = $true
 Assert-Throws { Get-MacosRunnerCapacityDecision macos-primary example/tempo 123 1 } 'API error rejected' 'Could not retrieve check annotations.'
+
+# The expected mock API failure must not leak into the CI shell exit code.
+# Reaching this point means every assertion passed.
+$global:LASTEXITCODE = 0
