@@ -220,3 +220,9 @@ No installer or live rig deployment was performed. Keep #44 open until
 review, the follow-up PR checks and the remaining acceptance decisions
 are recorded; do not mark the broad static-analysis or macOS Debug gate
 as passed without evidence.
+
+## Merge and release preparation update (2026-12-27)
+
+The constant audit follow-up was merged in [PR #69](https://github.com/jfheinrich-eu/tempoflow/pull/69) as `d7adf34f82a8b0ba27aac1e9fc394d364a600624`. PR [CI #87](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52134828089) passed Windows (8/8), native ARM64 macOS Universal Release (7/7 and both Mach-O slices), macOS acceptance, Commit Policy, CodeQL and Coverage. The post-merge [CI #88](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52142585241), CodeQL and Coverage also passed. Retry and Intel fallback were skipped on both runs because the primary runner succeeded. The recovery path remains policy-tested, not live-proven under a new allocation failure.
+
+The maintainer selected on-demand GitHub CI for the outstanding macOS Debug check and approved preparing the Phase 0 closure and Windows MVP pre-release strategy. The Debug workflow and run, #44 acceptance, remaining diagnostic triage, #5 dependency decision and exact final release-artifact qualification remain open. No tag or public package has been created. See the [publication checklist](vst3-0.1.0-publication-checklist.md).

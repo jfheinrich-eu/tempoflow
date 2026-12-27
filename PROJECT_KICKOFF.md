@@ -4,7 +4,7 @@ aliases:
   - TempoFlow Kickoff
 project: TempoFlow
 status: implementation
-updated: 2026-10-27
+updated: 2026-12-27
 tags:
   - tempoflow
   - metronome
@@ -34,8 +34,14 @@ The first engineering target is a lean VST3 MVP for Cubase Elements 15. It follo
 TempoFlow uses three independent version tracks:
 
 - **Preset Format 1.0** identifies the stable, platform-independent `.tempoflow` interchange contract. It is not a product version.
-- **VST3 MVP 0.1.0** identifies the current Windows x64 plug-in prototype target for Cubase Elements 15.
+- **VST3 versions** identify native plug-in releases: MVP 0.1.0 is the accepted Windows x64 Cubase candidate; 0.2.0 is the planned professional feature release, with independent dual-host qualification.
 - **TempoFlow 1.0** will identify a future product release. Its scope is not defined by the VST3 MVP, and no VST3 MVP completion claim includes completion of the PWA.
+
+### Current delivery status
+
+The November 2026 Windows 0.1.0 release candidate completed the Cubase and clean-VM verification process. It remains unpublished. Phase 0 of the 0.2.0 roadmap is in progress; the final public 0.1.0 package is planned at Phase 0 closure, subject to security review, fresh qualification and explicit publication approval. See the [publication checklist](docs/vst3-0.1.0-publication-checklist.md) and [documentation dashboard](docs/README.md).
+
+The [development project](https://github.com/orgs/jfheinrich-eu/projects/5) is authoritative for the current roadmap: Phase 0 engineering baseline; Phase 1 host/timing reliability and explicit Host/Internal modes; Phase 2 MIDI input; Phase 3 editable presets; Phase 4 editor/configuration; Phase 5 beat forwarding and MIDI Clock feasibility; Phase 6 qualification in Cubase and Element; Phase 7 developer handbook. The [quality gates](docs/vst3-0.2.0-quality-gates.md) define acceptance before implementation. The PWA remains separate.
 
 ## Product concept
 
@@ -97,7 +103,7 @@ The repository contains a headless VST3 scaffold with a mono output, host-timing
 - Technology: C++17 and JUCE 9.0.2
 - Plug-in format: VST3 only
 - Reference host: Cubase Elements 15
-- DAW mode: automatic Host Mode
+- MVP DAW mode: automatic Host Mode; explicit Internal Mode is planned for 0.2.0
 - Internal audio processing: mono
 - Main output: mono
 - Additional outputs: preserve architectural extensibility; do not implement in the MVP
@@ -571,7 +577,7 @@ These rules are implemented without allocation or locking in the audio callback 
 
 ### VST-015 — Windows release installer
 
-Status: implemented; clean-machine acceptance pending
+Status: implemented; historical 0.1.0 clean-machine acceptance passed
 
 - Build an unsigned Windows x64 installer with CPack and NSIS 3.13.
 - Install the complete `TempoFlow.vst3` bundle to `%ProgramFiles%\Common Files\VST3`.
@@ -582,7 +588,7 @@ Status: implemented; clean-machine acceptance pending
 - Keep per-user development plug-ins and factory presets outside the installer's ownership.
 - Verify package inputs, system destinations, preset count, raw-source exclusion, and the generated executable in CI.
 
-The implementation is not release-accepted until the clean installation and uninstall procedure in [Windows release installer](docs/windows-installer.md) passes in a disposable Windows environment.
+The exact November candidate passed the clean installation and uninstall procedure in the [release validation VM](docs/release-validation-vm.md), as recorded in [release verification](docs/release-verification-0.1.0.md). This historical result does not qualify a newly rebuilt installer. The final package must pass the same checks before publication.
 
 ## Open product decisions
 
@@ -601,10 +607,9 @@ The implementation is not release-accepted until the clean installation and unin
 
 ## Open preset-format work
 
-- Define schema migration behavior.
-- Define stable error codes and user-facing error messages.
-- Express semantic validation as a shared executable test suite.
-- Confirm behavior for unknown major versions.
+- Define schema migration behavior and stable user-facing error codes before expanding editable presets.
+- The C++ validator and reference-preset test suite are implemented; validate equivalent PWA behavior separately.
+- Unknown major versions are rejected by the current semantic validator; preserve this behavior in migration design.
 
 ## Risks
 
@@ -612,7 +617,7 @@ The implementation is not release-accepted until the clean installation and unin
 
 Transport, meter changes, tempo automation, seeks, loops, and buffer boundaries must not drift or double-trigger.
 
-An intermittent missing click during extended Cubase playback remains tracked in [issue #45](https://github.com/jfheinrich-eu/tempoflow/issues/45). It is reproducible but infrequent and is not currently classified as a VST3 MVP release blocker.
+An intermittent missing click during extended Cubase playback remains tracked in [issue #45](https://github.com/jfheinrich-eu/tempoflow/issues/45). It is reproducible but infrequent and remains a known, accepted MVP limitation; it blocks 0.2.0. An isolated scheduler reproduction is documented in [Phase 0 verification](docs/phase-0-verification.md), not yet proven to be the original live Cubase trigger.
 
 ### P1 — Semantic preset validation
 
@@ -630,7 +635,9 @@ Unclear sample licenses can block distribution. Synthetic sounds are the safe MV
 
 The visible “Edit with Base44” button looks unprofessional but is not an urgent security issue.
 
-## Delivery stages
+## Original MVP delivery stages
+
+The following stages describe the original product and MVP implementation sequence, not the current issue status. Refer to the current development roadmap and dated verification records for acceptance.
 
 ### A — Specification completion
 

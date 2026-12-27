@@ -113,3 +113,15 @@ Validates commit-message text against the repository's Conventional Commits and 
 ```
 
 It checks the subject type and optional scope, subject punctuation, blank-line separation, a valid `Signed-off-by` footer, and consistency between the `!` marker and `BREAKING CHANGE:` footer. Invalid messages cause a non-zero script result.
+
+## `validate-commit-range.ps1`
+
+Enumerates the pull-request commit range, skips merge commits based on the parent count, and invokes the message validator for every non-merge commit. The CI caller supplies `-BaseSha`, `-PrHeadSha` and `-EventSha`; an empty base uses the event SHA. A range containing only merge commits passes without message validation. Invalid or empty ranges fail closed. See [Commit Policy](commit-policy.md) and its regression tests.
+
+## `build-windows-installer.ps1`
+
+Builds and verifies the Release-only NSIS 3.13 installer, checks the required VST3 bundle, seven factory presets and legal files, and writes the package and checksum. The optional parameters `-BuildDirectory`, `-PackageDirectory` and `-NsisExecutable` select the build output, package destination and NSIS executable. The default local build is `build/windows-x64-release`. See [Windows installer](windows-installer.md) for the release procedure.
+
+## `macos-ci-policy.ps1`
+
+Defines the functions used by the macOS CI capacity classifier and acceptance gate. The classifier queries exact run/attempt/job and check annotations through GitHub CLI using read-only permissions. It permits fallback only on the recognized unallocated-runner evidence. The policy is tested by `tests/macos-ci-policy.tests.ps1`; see [Pull request policy](pull-request-policy.md#macos-runner-resilience) for accepted paths and limitations. Do not run capacity decisions against arbitrary job identifiers or as a substitute for build/test results.
