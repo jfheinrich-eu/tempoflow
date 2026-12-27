@@ -7,6 +7,8 @@ All notable changes to TempoFlow will be documented here. The format follows [Ke
 ### Changed
 
 - Clarified preset slot sentinels, typed size calculations, calendar constants, limit diagnostics, and shared test fixtures without changing existing contracts.
+- Added a bounded macOS ARM64 runner retry and Intel fallback for proven allocation failures, with a central CI acceptance check.
+
 - Restored automatic pull request path labeling through the trusted default-branch workflow, without relaxing the public-repository event policy.
 
 - Centralized musical timing invariants and named click, preset validation, file-read, and CLI constants without intended behavior changes.
