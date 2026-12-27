@@ -51,7 +51,7 @@ jobs:
             exit 0
           }
 
-          $requiredChecks = @('windows-build-and-test', 'validate', 'Analyze C++')
+          $requiredChecks = @('windows-build-and-test', 'macos-universal-acceptance', 'validate', 'Analyze C++')
           $successful = $false
 
           foreach ($attempt in 1..6) {

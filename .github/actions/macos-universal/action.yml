@@ -1,0 +1,60 @@
+name: macOS Universal build and test
+description: Configure, build and test a Universal TempoFlow VST3
+inputs:
+  expected-architecture:
+    description: Expected native CPU architecture
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify native architecture
+      shell: bash
+      env:
+        EXPECTED_ARCHITECTURE: ${{ inputs.expected-architecture }}
+      run: |
+        actual_architecture=$(uname -m)
+        echo "Native architecture: $actual_architecture"
+        [[ "$actual_architecture" == "$EXPECTED_ARCHITECTURE" ]]
+    - name: Configure
+      shell: bash
+      run: cmake --preset macos-universal-release
+    - name: Build
+      shell: bash
+      run: cmake --build --preset macos-universal-release
+    - name: Test
+      shell: bash
+      run: ctest --preset macos-universal-release
+    - name: Run toolchain check
+      shell: bash
+      run: |
+        toolchain_check=$(find \
+          build/macos-universal-release/TempoFlowToolchainCheck_artefacts/Release \
+          -type f -perm -111 -print -quit)
+        if [[ -z "$toolchain_check" ]]; then
+          echo "TempoFlow toolchain check executable was not found." >&2
+          exit 1
+        fi
+        "$toolchain_check"
+    - name: Verify universal Mach-O binaries
+      shell: bash
+      run: |
+        plugin_binary="build/macos-universal-release/TempoFlowPlugin_artefacts/Release/VST3/TempoFlow.vst3/Contents/MacOS/TempoFlow"
+        if [[ ! -f "$plugin_binary" ]]; then
+          echo "TempoFlow VST3 executable was not found: $plugin_binary" >&2
+          exit 1
+        fi
+
+        verified=0
+        while IFS= read -r -d '' binary; do
+          if file "$binary" | grep -q 'Mach-O'; then
+            lipo "$binary" -verify_arch arm64 x86_64
+            echo "$binary: $(lipo "$binary" -archs)"
+            verified=$((verified + 1))
+          fi
+        done < <(find build/macos-universal-release \
+          -path '*_artefacts/Release/*' -type f -perm -111 -print0)
+
+        if [[ $verified -eq 0 ]]; then
+          echo "No project Mach-O executables were found for architecture verification." >&2
+          exit 1
+        fi
