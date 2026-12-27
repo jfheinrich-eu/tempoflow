@@ -6,6 +6,8 @@ All notable changes to TempoFlow will be documented here. The format follows [Ke
 
 ### Changed
 
+- Refreshed the project overview, documentation dashboard, kickoff and website for the accepted MVP baseline and the 0.2.0 roadmap.
+
 - Clarified preset slot sentinels, typed size calculations, calendar constants, limit diagnostics, and shared test fixtures without changing existing contracts.
 - Added a bounded macOS ARM64 runner retry and Intel fallback for proven allocation failures, with a central CI acceptance check.
 

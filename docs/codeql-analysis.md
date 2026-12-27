@@ -40,12 +40,12 @@ Reassess dependency findings before exposing new input paths, especially images,
 
 ## Limitations and review trigger
 
-No-build extraction can be less precise when behavior depends heavily on generated code, compiler flags, or external macros. Reevaluate the analysis mode when the VST3 target or other generated targets are introduced. If a manual build becomes necessary, it must preserve a distinct first-party result category and prevent downloaded dependency sources from flooding the project-owned alert set.
+No-build extraction can be less precise when behavior depends heavily on generated code, compiler flags, or external macros. Reevaluate the analysis mode when new generated targets, dependency boundaries or host integration paths change the extraction requirements. If a manual build becomes necessary, it must preserve a distinct first-party result category and prevent downloaded dependency sources from flooding the project-owned alert set.
 
 The CodeQL scope is acceptable when:
 
 - the workflow completes successfully;
 - all first-party C and C++ directories are included;
 - no result is reported from `build/**` or `_deps/**`;
-- CI continues to compile and test Debug and Release configurations;
+- Windows CI compiles and tests Release, the Windows coverage job builds Debug test executables, and macOS CI verifies Universal Release. Full Debug/Release qualification is a separate acceptance requirement;
 - dependency findings remain documented and reviewable outside the first-party alert set.

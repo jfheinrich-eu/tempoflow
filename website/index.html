@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta
       name="description"
-      content="TempoFlow is an open-source, host-synchronized VST3 metronome prototype with sample-accurate playback and portable JSON presets."
+      content="TempoFlow is an open-source, host-synchronized VST3 metronome with portable JSON presets. Its Windows MVP release is in preparation."
     >
     <meta name="theme-color" content="#071b35">
     <meta property="og:title" content="TempoFlow">
     <meta
       property="og:description"
-      content="A host-synchronized VST3 metronome prototype with portable presets."
+      content="An open-source VST3 metronome with portable presets."
     >
     <meta property="og:type" content="website">
     <meta
@@ -34,6 +34,7 @@
         <a href="#direction">Direction</a>
         <a href="#status">Status</a>
         <a href="#roadmap">Roadmap</a>
+        <a href="https://github.com/jfheinrich-eu/tempoflow/blob/main/docs/README.md">Docs</a>
         <a href="https://github.com/jfheinrich-eu/tempoflow">GitHub</a>
       </nav>
     </header>
@@ -41,7 +42,7 @@
     <main id="main-content">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow">Open source · VST3 MVP 0.1.0 · Pre-alpha</p>
+          <p class="eyebrow">Open source &middot; VST3 MVP 0.1.0 &middot; Release preparation</p>
           <h1 id="hero-title">Sample-accurate metronome tools for musicians.</h1>
           <p class="hero-summary">
             TempoFlow is a working host-synchronized VST3 metronome prototype
@@ -54,9 +55,9 @@
             </a>
             <a
               class="button button-secondary"
-              href="https://github.com/jfheinrich-eu/tempoflow/milestone/1"
+              href="https://github.com/jfheinrich-eu/tempoflow/blob/main/docs/README.md"
             >
-              Track the MVP
+              Documentation
             </a>
           </div>
         </div>
@@ -115,7 +116,7 @@
       <section id="status" class="section status" aria-labelledby="status-title">
         <div>
           <p class="eyebrow">Current status</p>
-          <h2 id="status-title">Working prototype. Release work remains.</h2>
+          <h2 id="status-title">MVP candidate accepted. Public release in preparation.</h2>
           <p>
             The VST3 processor, sample-accurate host synchronization, synthetic
             click engine, grouping-aware playback, project-state restoration,
@@ -125,14 +126,19 @@
           <p>
             Cubase Elements 15 discovers all seven factory presets, exposes their
             catalogue metadata, and restores user presets and project state.
-            Windows x64 and unsigned macOS Universal builds are supported.
+            Windows x64 is the validated host platform. macOS Universal builds
+            remain unsigned and are not host-qualified.
           </p>
           <p>
-            Grouping-aware accents and audible triplet subdivisions are covered
-            by automated tests and passed Cubase acceptance. The complete VST-010
-            validation matrix has been executed. A Windows installer and final
-            release verification remain open. There is no production release or
-            supported binary download yet.
+            Grouping-aware accents and triplets passed Cubase MVP acceptance.
+            The historical Windows installer passed clean-VM installation and
+            uninstall tests. A public release package is not yet available.
+          </p>
+          <p>
+            Known MVP limitation:
+            <a href="https://github.com/jfheinrich-eu/tempoflow/issues/45">intermittent missing clicks during sustained playback</a>.
+            This is a release blocker for 0.2.0. Element, MIDI control and
+            a custom editor are planned, not current features.
           </p>
         </div>
         <dl class="facts">
@@ -161,52 +167,51 @@
 
       <section id="roadmap" class="section" aria-labelledby="roadmap-title">
         <div class="section-heading">
-          <p class="eyebrow">Path to the MVP</p>
-          <h2 id="roadmap-title">The remaining work is explicit</h2>
+          <p class="eyebrow">Development roadmap</p>
+          <h2 id="roadmap-title">From MVP to a professional metronome</h2>
           <p class="section-summary">
-            The live GitHub milestone is authoritative. The next release blockers
-            are ordered by dependency rather than by marketing priority.
+            The GitHub project is authoritative for issue status. Features and
+            host support are announced only after verification.
           </p>
         </div>
         <div class="roadmap-grid">
           <article class="roadmap-step">
-            <p class="roadmap-state">Completed</p>
-            <h3>Cubase validation matrix</h3>
+            <p class="roadmap-state">Completed baseline</p>
+            <h3>Cubase MVP verification</h3>
             <p>
-              Completed across Debug and Release, the required sample rates,
-              buffer sizes, transport operations, tempo automation, meter changes,
-              presets, invalid inputs, and project restoration.
+              The historical 0.1.0 candidate passed the Cubase matrix and
+              Windows installer and uninstall validation in a clean VM.
             </p>
             <div class="issue-links">
-              <a href="https://github.com/jfheinrich-eu/tempoflow/issues/27">Issue 27</a>
+              <a href="https://github.com/jfheinrich-eu/tempoflow/blob/main/docs/release-verification-0.1.0.md">Verification</a>
             </div>
           </article>
           <article class="roadmap-step">
-            <p class="roadmap-state">Now</p>
-            <h3>Windows release package</h3>
+            <p class="roadmap-state">In preparation</p>
+            <h3>MVP 0.1.0 release</h3>
             <p>
-              Install the VST3 bundle and shared factory presets reproducibly,
-              preserve user presets, and test clean installation and removal.
+              Complete the engineering baseline, prepare a release workflow,
+              and qualify the exact public Windows installer.
             </p>
             <div class="issue-links">
-              <a href="https://github.com/jfheinrich-eu/tempoflow/issues/28">Issue 28</a>
+              <a href="https://github.com/jfheinrich-eu/tempoflow/blob/main/docs/vst3-0.1.0-publication-checklist.md">Publication checklist</a>
             </div>
           </article>
           <article class="roadmap-step">
-            <p class="roadmap-state">Release gate</p>
-            <h3>Prepare and verify</h3>
+            <p class="roadmap-state">Next</p>
+            <h3>VST3 0.2.0</h3>
             <p>
-              Complete release documentation and legal notices, then run the final
-              automated, Steinberg, installer, and Cubase verification suite.
+              Qualify Cubase and Element, improve timing reliability, add MIDI
+              control, local editable presets and an editor. Establish actual
+              beat forwarding and MIDI Clock support before release.
             </p>
             <div class="issue-links">
-              <a href="https://github.com/jfheinrich-eu/tempoflow/issues/24">Issue 24</a>
-              <a href="https://github.com/jfheinrich-eu/tempoflow/issues/29">Issue 29</a>
+              <a href="https://github.com/jfheinrich-eu/tempoflow/blob/main/docs/vst3-0.2.0-quality-gates.md">Engineering gates</a>
             </div>
           </article>
         </div>
-        <a class="text-link roadmap-link" href="https://github.com/jfheinrich-eu/tempoflow/milestone/1">
-          View the complete VST3 MVP milestone <span aria-hidden="true">→</span>
+        <a class="text-link roadmap-link" href="https://github.com/orgs/jfheinrich-eu/projects/5">
+          View the development project <span aria-hidden="true">&rarr;</span>
         </a>
       </section>
 
@@ -237,7 +242,7 @@
         <span>A jfheinrich-eu project</span>
       </div>
       <div class="legal">
-        <p>Pre-alpha · Source builds only · AGPL-3.0-only</p>
+        <p>MVP release preparation &middot; Source builds only &middot; AGPL-3.0-only</p>
         <a href="https://github.com/jfheinrich-eu/tempoflow/blob/main/LICENSE">License</a>
       </div>
     </footer>

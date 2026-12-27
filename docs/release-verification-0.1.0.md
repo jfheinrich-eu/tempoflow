@@ -9,6 +9,8 @@ for commit `3826ce5f0272c213663f0b6a626ebed72fd29e24`. Issue
 [#29](https://github.com/jfheinrich-eu/tempoflow/issues/29) can be closed after
 this evidence is merged.
 
+**Current context (2026-12-27):** PR #50 merged and issue #29 closed. The recorded result is historical and applies only to the exact source revision and installer SHA-256 below. See the [publication checklist](vst3-0.1.0-publication-checklist.md) for the separate public release qualification; no new installation or host test is claimed here.
+
 ## Release candidate
 
 | Item | Value |

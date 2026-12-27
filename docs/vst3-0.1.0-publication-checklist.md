@@ -29,6 +29,15 @@ authorization is implied by closing the MVP implementation milestone.
 - GitHub Releases was empty at the time of this check. Do not substitute
   the differently hashed installed per-user binary for this artifact.
 
+## Current release preparation (2026-12-27)
+
+The maintainer approved preparing a public Windows VST3 MVP pre-release at Phase 0 closure, not publishing it yet. The local historical installer hash was rechecked and matches the November candidate. Phase 0 changed first-party source after that candidate; the historic installer must not be relabeled as a current build. Prepare a new candidate from the final approved revision and repeat applicable clean-VM and host verification on that exact artifact. Preserve the historical candidate unchanged.
+
+- Distribution: Windows x64 NSIS installer, SHA-256 checksum, release notes, and corresponding source and notices via GitHub Releases. No macOS binary, PWA deployment or package registry; macOS remains an unsigned build target.
+- Release workflow: manual preparation on trusted `main`, version/tag and source revision validation, separated build/test and draft-publication permissions, explicit maintainer approval before public release. The workflow is planned, not implemented yet.
+- Review the [JUCE dependency assessment](juce-security-assessment-0.2.0.md) (#5), resolve the confirmed scheduler integer boundary defect (#67) before public binary qualification, and disclose #45 as the known MVP limitation. Do not claim Element, Internal Mode, MIDI control or the editor in 0.1.0.
+- Use [release validation VM](release-validation-vm.md), the [Cubase protocol](cubase-validation.md), and the [Steinberg validator](steinberg-validator.md) for the exact release candidate. Record the SHA-256, source revision and actual test evidence; publish the same bytes tested.
+
 ## Release decision
 
 - [x] Record exact tested revision and installer hash.
@@ -41,8 +50,8 @@ authorization is implied by closing the MVP implementation milestone.
   in the historical evidence.
 - [ ] Review current dependency assessment with the maintainer; the
   accepted 9.0.2 artifact does not contain later JUCE hardening.
-- [ ] Obtain explicit choice whether to publish 0.1.0 as an experimental
-  Cubase-validated MVP or supersede it with a later candidate.
+- [x] Decide to prepare a public Cubase-validated MVP pre-release, pending
+  final package qualification and separate publication approval.
 - [ ] If publication approved, confirm immutable tag target, release
   text, asset and SHA-256, license/corresponding source availability,
   known limitation and platform support. Do not rebuild or change the

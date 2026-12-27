@@ -1,6 +1,6 @@
 # Plug-in Preset State
 
-TempoFlow uses the approved `.tempoflow` JSON document as its VST3 project state. A Cubase project therefore restores the same validated preset data that the PWA and command-line validator consume.
+TempoFlow uses the approved `.tempoflow` JSON document as its VST3 project state. A Cubase project therefore restores the same validated preset data that the command-line validator consumes. The PWA is intended to share this contract; its interoperability is not yet qualified.
 
 ## Entry points
 

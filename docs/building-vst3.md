@@ -39,6 +39,21 @@ Use the checked-in presets instead. Their build directories are:
 
 The top-level `CMakeLists.txt` also rejects in-source builds with a fatal configuration error.
 
+## Verify the toolchain
+
+Run the idempotent development setup helper with `-WhatIf` to inspect extension installation actions without changing the VS Code installation. The regular setup also checks and installs the pinned CLI dependencies.
+
+From Developer PowerShell for VS 18, configure and build both Windows presets, then run their toolchain executables:
+
+```powershell
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+.\build\windows-x64-debug\TempoFlowToolchainCheck_artefacts\Debug\TempoFlowToolchainCheck.exe
+cmake --preset windows-x64-release
+cmake --build --preset windows-x64-release
+.\build\windows-x64-release\TempoFlowToolchainCheck_artefacts\Release\TempoFlowToolchainCheck.exe
+```
+
 ## Build the Release VST3
 
 Configure the Release build:
