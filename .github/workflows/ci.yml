@@ -74,11 +74,11 @@ jobs:
         with:
           expected-architecture: arm64
 
-  # A capacity cancellation also makes cancelled() true. Classify the exact
-  # job evidence instead of suppressing dependent jobs with !cancelled().
+  # Live capacity failures returned abandoned in needs.job.result and
+  # cancelled in the REST API. Both context results require exact API evidence.
   classify-macos-primary:
     needs: macos-primary
-    if: ${{ always() && needs.macos-primary.result == 'cancelled' }}
+    if: ${{ always() && (needs.macos-primary.result == 'cancelled' || needs.macos-primary.result == 'abandoned') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -106,7 +106,7 @@ jobs:
   macos-retry:
     name: macos-retry
     needs: [macos-primary, classify-macos-primary]
-    if: ${{ always() && needs.macos-primary.result == 'cancelled' && needs.classify-macos-primary.result == 'success' && needs.classify-macos-primary.outputs.capacity == 'true' }}
+    if: ${{ always() && (needs.macos-primary.result == 'cancelled' || needs.macos-primary.result == 'abandoned') && needs.classify-macos-primary.result == 'success' && needs.classify-macos-primary.outputs.capacity == 'true' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -121,7 +121,7 @@ jobs:
 
   classify-macos-retry:
     needs: macos-retry
-    if: ${{ always() && needs.macos-retry.result == 'cancelled' }}
+    if: ${{ always() && (needs.macos-retry.result == 'cancelled' || needs.macos-retry.result == 'abandoned') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -149,7 +149,7 @@ jobs:
   macos-intel:
     name: macos-intel
     needs: [macos-primary, classify-macos-primary, macos-retry, classify-macos-retry]
-    if: ${{ always() && needs.macos-primary.result == 'cancelled' && needs.classify-macos-primary.result == 'success' && needs.classify-macos-primary.outputs.capacity == 'true' && needs.macos-retry.result == 'cancelled' && needs.classify-macos-retry.result == 'success' && needs.classify-macos-retry.outputs.capacity == 'true' }}
+    if: ${{ always() && (needs.macos-primary.result == 'cancelled' || needs.macos-primary.result == 'abandoned') && needs.classify-macos-primary.result == 'success' && needs.classify-macos-primary.outputs.capacity == 'true' && (needs.macos-retry.result == 'cancelled' || needs.macos-retry.result == 'abandoned') && needs.classify-macos-retry.result == 'success' && needs.classify-macos-retry.outputs.capacity == 'true' }}
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:

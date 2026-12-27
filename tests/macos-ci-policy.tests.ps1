@@ -23,6 +23,7 @@ $annotations = @(
 Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) $annotations) $true 'confirmed capacity failure'
 foreach ($case in @(
     @{ field = 'conclusion'; value = 'failure'; name = 'build failure' }
+    @{ field = 'conclusion'; value = 'abandoned'; name = 'undocumented REST conclusion rejected' }
     @{ field = 'status'; value = 'in_progress'; name = 'not completed' }
     @{ field = 'runner_id'; value = 999; name = 'runner allocated' }
     @{ field = 'runner_id'; value = $null; name = 'runner ID absent' }
@@ -45,6 +46,7 @@ Assert-Equal (Test-MacosRunnerCapacityFailure (New-CapacityJob) @($annotations +
 
 $skipped = 'skipped'
 $cancelled = 'cancelled'
+$abandoned = 'abandoned'
 $success = 'success'
 $failure = 'failure'
 Assert-Equal (Get-MacosAcceptance $success $skipped '' $skipped $skipped '' $skipped) 'arm64-primary' 'primary passes'
@@ -59,16 +61,30 @@ Assert-Equal (Get-MacosAcceptance $cancelled $success 'true' $cancelled $success
 Assert-Equal (Get-MacosAcceptance $cancelled $success 'true' $cancelled $success 'true' $skipped) 'failure' 'fallback skipped'
 Assert-Equal (Get-MacosAcceptance $skipped $skipped '' $skipped $skipped '' $skipped) 'failure' 'all skipped'
 Assert-Equal (Get-MacosAcceptance $success $skipped '' $skipped $skipped '' $success) 'failure' 'inconsistent extra attempt'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $success $skipped '' $skipped) 'arm64-retry' 'abandoned primary with proven capacity and successful retry'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $abandoned $success 'true' $success) 'intel-fallback' 'both abandoned with proven capacity and Intel success'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $cancelled $success 'true' $success) 'intel-fallback' 'abandoned primary and cancelled retry'
+Assert-Equal (Get-MacosAcceptance $cancelled $success 'true' $abandoned $success 'true' $success) 'intel-fallback' 'cancelled primary and abandoned retry'
+Assert-Equal (Get-MacosAcceptance $abandoned $skipped '' $skipped $skipped '' $skipped) 'failure' 'observed live skipped classifier fails closed'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'false' $success $skipped '' $skipped) 'failure' 'abandoned primary without capacity evidence'
+Assert-Equal (Get-MacosAcceptance $abandoned $failure 'true' $success $skipped '' $skipped) 'failure' 'abandoned primary classifier failure'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $abandoned $success 'false' $success) 'failure' 'abandoned retry without capacity evidence'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $abandoned $skipped 'true' $success) 'failure' 'abandoned retry classifier skipped'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $abandoned $success 'true' $failure) 'failure' 'abandoned paths do not mask Intel failure'
+Assert-Equal (Get-MacosAcceptance 'unknown' $success 'true' $success $skipped '' $skipped) 'failure' 'unknown primary context fails closed'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' 'unknown' $success 'true' $success) 'failure' 'unknown retry context fails closed'
+Assert-Equal (Get-MacosAcceptance $failure $success 'true' $success $skipped '' $skipped) 'failure' 'compiler failure with inconsistent capacity output'
+Assert-Equal (Get-MacosAcceptance $abandoned $success 'true' $failure $success 'true' $success) 'failure' 'retry failure with inconsistent capacity output'
 
 # Guard the actual workflow wiring against the observed skipped-classifier
 # regression. This checks source conditions, not GitHub scheduler execution.
 $workflowPath = Join-Path (Split-Path -Parent $PSScriptRoot) '.github/workflows/ci.yml'
 $workflow = Get-Content -LiteralPath $workflowPath -Raw
 $conditions = [ordered]@{
-    'classify-macos-primary' = 'always() && needs.macos-primary.result == ''cancelled'''
-    'macos-retry' = 'always() && needs.macos-primary.result == ''cancelled'' && needs.classify-macos-primary.result == ''success'' && needs.classify-macos-primary.outputs.capacity == ''true'''
-    'classify-macos-retry' = 'always() && needs.macos-retry.result == ''cancelled'''
-    'macos-intel' = 'always() && needs.macos-primary.result == ''cancelled'' && needs.classify-macos-primary.result == ''success'' && needs.classify-macos-primary.outputs.capacity == ''true'' && needs.macos-retry.result == ''cancelled'' && needs.classify-macos-retry.result == ''success'' && needs.classify-macos-retry.outputs.capacity == ''true'''
+    'classify-macos-primary' = 'always() && (needs.macos-primary.result == ''cancelled'' || needs.macos-primary.result == ''abandoned'')'
+    'macos-retry' = 'always() && (needs.macos-primary.result == ''cancelled'' || needs.macos-primary.result == ''abandoned'') && needs.classify-macos-primary.result == ''success'' && needs.classify-macos-primary.outputs.capacity == ''true'''
+    'classify-macos-retry' = 'always() && (needs.macos-retry.result == ''cancelled'' || needs.macos-retry.result == ''abandoned'')'
+    'macos-intel' = 'always() && (needs.macos-primary.result == ''cancelled'' || needs.macos-primary.result == ''abandoned'') && needs.classify-macos-primary.result == ''success'' && needs.classify-macos-primary.outputs.capacity == ''true'' && (needs.macos-retry.result == ''cancelled'' || needs.macos-retry.result == ''abandoned'') && needs.classify-macos-retry.result == ''success'' && needs.classify-macos-retry.outputs.capacity == ''true'''
     'macos-universal-acceptance' = 'always()'
 }
 foreach ($name in $conditions.Keys) {

@@ -88,13 +88,20 @@ fallback. Unknown failures, API errors, a manually cancelled job without
 the exact capacity evidence, and build or test failures do not permit
 fallback. Any additional unrecognized annotation also denies fallback.
 
-The first live PR run
-([52090491097](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52090491097))
-confirmed that `!cancelled()` blocked the classifier after a real
-allocation cancellation. Dependent jobs therefore use `always()` with
-explicit upstream result and classifier-output checks. This allows
-classification of cancelled jobs without treating cancellation itself
-as evidence of capacity. It does not distinguish an operator cancelling
+The first two live PR runs
+([52090491097](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52090491097)
+and [52100676549](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52100676549))
+showed a genuine allocation failure with REST conclusion `cancelled`
+but workflow dependency result `abandoned`. Both acceptance logs
+recorded `PRIMARY_RESULT: abandoned` and a skipped classifier.
+Removing `!cancelled()` alone did not resolve this mismatch.
+Dependent jobs use `always()` and explicitly recognize both
+`cancelled` and the observed `abandoned` dependency result. The
+acceptance gate recognizes the same two context results; neither is
+capacity evidence. The REST classifier still requires the exact
+`cancelled` conclusion, runner metadata and annotations, and the next
+attempt requires its successful positive decision. Unknown context
+results fail closed. This does not distinguish an operator cancelling
 the whole workflow after valid capacity evidence already exists.
 GitHub can retain jobs whose conditions still evaluate true during normal
 workflow cancellation. If a normal cancellation does not stop these

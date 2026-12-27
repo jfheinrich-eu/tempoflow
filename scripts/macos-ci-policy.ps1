@@ -73,13 +73,18 @@ function Get-MacosAcceptance {
         $Retry -ceq 'skipped' -and $RetryClassifier -ceq 'skipped' -and $Intel -ceq 'skipped') {
         return 'arm64-primary'
     }
-    if ($Primary -cne 'cancelled' -or $PrimaryClassifier -cne 'success' -or $PrimaryCapacity -cne 'true') {
+    # The workflow dependency context can be abandoned even when the REST
+    # conclusion is cancelled. Only successful classifiers establish capacity.
+    $allocationCancellationResults = @('cancelled', 'abandoned')
+    if ($allocationCancellationResults -cnotcontains $Primary -or
+        $PrimaryClassifier -cne 'success' -or $PrimaryCapacity -cne 'true') {
         return 'failure'
     }
     if ($Retry -ceq 'success' -and $RetryClassifier -ceq 'skipped' -and $Intel -ceq 'skipped') {
         return 'arm64-retry'
     }
-    if ($Retry -ceq 'cancelled' -and $RetryClassifier -ceq 'success' -and $RetryCapacity -ceq 'true' -and
+    if ($allocationCancellationResults -ccontains $Retry -and
+        $RetryClassifier -ceq 'success' -and $RetryCapacity -ceq 'true' -and
         $Intel -ceq 'success') {
         return 'intel-fallback'
     }
