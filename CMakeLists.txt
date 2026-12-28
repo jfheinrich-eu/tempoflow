@@ -56,6 +56,7 @@ target_link_libraries(
 add_library(
     TempoFlowHostTiming
     STATIC
+        src/timing/BeatOrdinal.h
         src/timing/BeatScheduler.cpp
         src/timing/BeatScheduler.h
         src/timing/MusicalTiming.h

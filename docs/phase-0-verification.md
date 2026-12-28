@@ -280,3 +280,87 @@ risk-relevant results subject to the mandatory
 This evidence closes the constant audit only; it is not host or public
 release qualification. No tag, release, installer deployment or change
 to the installed plug-in was performed.
+
+## Issue #67 scheduler integer boundary correction (2026-12-28)
+
+Local candidate on main base `cf7d61ecbdd759eda53a372c3e9bb82e152cd260`.
+The change addresses [#67](https://github.com/jfheinrich-eu/tempoflow/issues/67)
+separately from #45. It does not claim to resolve the intermittent missing
+click or qualify a new public binary.
+
+### Design
+
+- [BeatOrdinal.h](../src/timing/BeatOrdinal.h) declares the internal
+  checked conversion implemented in [BeatScheduler.cpp](../src/timing/BeatScheduler.cpp).
+  After the existing near-integer/ceiling adjustment, accept only the
+  exactly representable interval [-2^63, 2^63). The upper bound must be
+  exclusive even on MSVC, where long double has binary64 precision.
+  A rejected conversion leaves the output unchanged.
+- The scheduler rejects a PPQ grid when the gap to the next representable
+  floating-point position at the block end exceeds the subdivision
+  length. A fitting ordinal alone is insufficient if adjacent grid
+  positions collapse. Invalid timing returns no beats and resets
+  continuity; the existing processor path clears the click tail.
+- No change to normal rounding, sample offset calculation, transport
+  authority, audio-thread ownership or synchronization, preset schema,
+  plug-in identity or dependency pins. No allocation, locks, I/O or
+  logging are added to the callback. Fixed-capacity overflow handling
+  remains unchanged.
+
+### Regression evidence
+
+The tests use independent integer limits and adjacent double values,
+including the exact lower bound, last representable value below the
+upper bound, both rejected outer neighbors, the exact upper bound, NaN,
+infinities and representative rounding-tolerance cases. Scheduler
+tests cover rejected extreme PPQ grids (including an extreme bar anchor
+and triplets), recovery on the next valid beat and an adjacent large
+representable grid. Processor tests confirm that rejected host timing
+clears an audible click tail and that a valid beat renders again.
+
+| Local check | Result |
+| --- | --- |
+| Focused MSVC x64 C++17 optimized host-timing suite | PASS |
+| Clang 22.1.3 undefined-behavior and float-cast-overflow sanitizer, host-timing suite | PASS, no runtime sanitizer diagnostics; linker emitted CRT import warnings (LNK4217) |
+| Windows x64 Debug and Release CMake configure/build | PASS, final rebuilds completed without compiler warnings |
+| CTest Debug and Release | PASS, 8/8 each, including processor, host timing and factory presets |
+| Toolchain | PASS, JUCE 9.0.2 |
+| Release VST3 Validator | PASS, 47/47; component ID ABCDEF019182FAEB4A66686554666C6F unchanged |
+| Targeted Clang-Tidy on scheduler, host timing and processor tests | Completed, exit 0 for each; 23, 96 and 215 warning occurrences respectively |
+| Native macOS Debug/Release, branch CI and host qualification | Not run locally; pending relevant CI and separate host verification |
+
+Using unchanged Debug target include paths and definitions from the
+generated MSBuild projects, Clang-Tidy reported one fewer scheduler
+warning, the same count in processor tests, and three additional
+host-timing test bounds advisories compared with the #69 audit logs.
+Each new subscript access is guarded by a short-circuit size check.
+No production warning signature increased, no analysis policy was
+changed and no warning-free baseline is claimed. Broader triage remains
+in #79; #77 remains the mandatory candidate-specific security gate.
+
+Commands from Developer PowerShell for VS 18:
+
+```powershell
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug
+cmake --preset windows-x64-release
+cmake --build --preset windows-x64-release
+ctest --preset windows-x64-release
+. .\scripts\invoke-vstvalidator.ps1
+Invoke-VstValidator '.\build\windows-x64-release\TempoFlowPlugin_artefacts\Release\VST3\TempoFlow.vst3'
+```
+
+Focused compiler commands from `build/issue67-diagnostics`:
+
+```powershell
+cl.exe /nologo /std:c++17 /EHsc /O2 /W4 /I../../src ../../tests/host_timing_tests.cpp ../../src/timing/BeatScheduler.cpp /Fe:host-timing-msvc.exe
+.\host-timing-msvc.exe
+clang++.exe -std=c++17 -O1 -g '-fsanitize=undefined,float-cast-overflow' -fno-sanitize-recover=all -I../../src ../../tests/host_timing_tests.cpp ../../src/timing/BeatScheduler.cpp -o host-timing-ubsan.exe
+.\host-timing-ubsan.exe
+```
+
+The accepted November installer SHA-256 remains
+`DC69E2956B3C2AF208835A51A643C5DA234B22082D6A5381D274B93113A66127`.
+No installer was rebuilt or deployed. Keep #67 open until review and
+native cross-platform checks complete; #5 and #77 remain separate.
