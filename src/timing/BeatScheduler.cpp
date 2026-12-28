@@ -1,4 +1,5 @@
 #include "timing/BeatScheduler.h"
+#include "timing/BeatOrdinal.h"
 #include "timing/MusicalTiming.h"
 
 #include <algorithm>
@@ -24,27 +25,6 @@ bool isValid(const HostTiming &timing) noexcept
            timing.ppqPositionOfLastBarStart <= timing.ppqPosition + positionTolerance &&
            std::isfinite(timing.samplePosition) && timing.samplePosition >= 0 && std::isfinite(timing.sampleRate) &&
            timing.sampleRate > 0.0 && timing.blockSize > 0;
-}
-
-bool tryCeilToInt64(double value, std::int64_t &result) noexcept
-{
-    if (!std::isfinite(value))
-    {
-        return false;
-    }
-
-    const auto nearestInteger = std::round(value);
-    const auto adjusted = std::abs(value - nearestInteger) <= positionTolerance ? nearestInteger : std::ceil(value);
-
-    const auto extended = static_cast<long double>(adjusted);
-    if (extended < static_cast<long double>(std::numeric_limits<std::int64_t>::min()) ||
-        extended > static_cast<long double>(std::numeric_limits<std::int64_t>::max()))
-    {
-        return false;
-    }
-
-    result = static_cast<std::int64_t>(adjusted);
-    return true;
 }
 
 bool trySampleOffset(double value, int &result) noexcept
@@ -74,6 +54,32 @@ int positiveModulo(std::int64_t value, int divisor) noexcept
 }
 
 } // namespace
+
+namespace detail
+{
+auto tryCeilToInt64(double value, std::int64_t &result) noexcept -> bool
+{
+    if (!std::isfinite(value))
+    {
+        return false;
+    }
+
+    const auto nearestInteger = std::round(value);
+    const auto adjusted = std::abs(value - nearestInteger) <= positionTolerance ? nearestInteger : std::ceil(value);
+
+    // INT64_MAX rounds up to 2^63 in binary64, including MSVC long double.
+    // The exclusive upper bound and inclusive lower bound are exact.
+    constexpr double int64ExclusiveUpperBound = 9223372036854775808.0;
+    constexpr double int64LowerBound = -int64ExclusiveUpperBound;
+    if (adjusted < int64LowerBound || adjusted >= int64ExclusiveUpperBound)
+    {
+        return false;
+    }
+
+    result = static_cast<std::int64_t>(adjusted);
+    return true;
+}
+} // namespace detail
 
 std::size_t ScheduledBeatBuffer::size() const noexcept
 {
@@ -149,7 +155,16 @@ BeatSchedule BeatScheduler::schedule(const HostTiming &timing, int subdivisionsP
     const auto relativePpq = timing.ppqPosition - timing.ppqPositionOfLastBarStart;
 
     std::int64_t subdivisionOrdinal = 0;
-    if (!tryCeilToInt64(relativePpq / subdivisionLengthPpq, subdivisionOrdinal))
+    if (!detail::tryCeilToInt64(relativePpq / subdivisionLengthPpq, subdivisionOrdinal))
+    {
+        reset();
+        return {};
+    }
+
+    // At extreme PPQ positions, adjacent subdivisions can collapse to the
+    // same floating-point position even if the ordinal itself fits in int64_t.
+    const auto nextRepresentablePpq = std::nextafter(nextPpqPosition, std::numeric_limits<double>::infinity());
+    if (nextRepresentablePpq - nextPpqPosition > subdivisionLengthPpq)
     {
         reset();
         return {};

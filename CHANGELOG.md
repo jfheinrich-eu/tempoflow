@@ -4,6 +4,10 @@ All notable changes to TempoFlow will be documented here. The format follows [Ke
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject unrepresentable scheduler ordinals and host PPQ grids before conversion or event generation, preserving normal timing and rounding behavior (#67).
+
 ### Changed
 
 - Added on-demand macOS Universal Debug CI using the existing bounded runner recovery and a distinct Debug acceptance check.

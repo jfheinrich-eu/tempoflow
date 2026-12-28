@@ -52,7 +52,7 @@ Use this page as the entry point for project documentation. For live issue and m
 | [Release validation VM](release-validation-vm.md) | 🟢 Reference | Repeatable clean Windows/Cubase verification |
 | [0.1.0 release verification](release-verification-0.1.0.md) | 🔵 Evidence | Accepted November candidate and artifact hash |
 | [0.1.0 publication checklist](vst3-0.1.0-publication-checklist.md) | 🟡 Open gate | Public release preparation and approvals |
-| [Phase 0 verification](phase-0-verification.md) | 🔵 Evidence / 🟡 Open gate | Constant audit, diagnostic reproductions and outstanding Debug/static-analysis decisions |
+| [Phase 0 verification](phase-0-verification.md) | 🔵 Evidence / 🟡 Open gate | Constant audit acceptance, scheduler regression evidence and outstanding quality gates |
 
 ## Maintenance rules
 

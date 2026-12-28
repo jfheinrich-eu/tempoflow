@@ -296,6 +296,40 @@ bool testNegativeHostTimingIsRejected()
                   "Negative host timing must reject scheduling and remain silent");
 }
 
+auto testExtremeHostTimingClearsClickTail() -> bool
+{
+    tempoflow::plugin::TempoFlowAudioProcessor processor;
+    TestPlayHead playHead;
+    constexpr auto sampleRate = testSampleRate;
+    constexpr auto sampleCount = testBlockSize;
+    const auto exclusiveUpperBound = std::ldexp(1.0, std::numeric_limits<std::int64_t>::digits);
+    setPlayingPosition(playHead, 0.0, 0);
+
+    processor.setPlayHead(&playHead);
+    processor.setRateAndBufferSizeDetails(sampleRate, sampleCount);
+    processor.prepareToPlay(sampleRate, sampleCount);
+
+    juce::AudioBuffer<float> playingAudio(1, sampleCount);
+    juce::MidiBuffer midi;
+    processor.processBlock(playingAudio, midi);
+
+    setPlayingPosition(playHead, exclusiveUpperBound, sampleCount);
+    juce::AudioBuffer<float> rejectedAudio(1, sampleCount);
+    processor.processBlock(rejectedAudio, midi);
+
+    setPlayingPosition(playHead, 0.0, 2 * static_cast<std::int64_t>(sampleCount));
+    juce::AudioBuffer<float> recoveredAudio(1, sampleCount);
+    processor.processBlock(recoveredAudio, midi);
+    processor.releaseResources();
+
+    return expect(playingAudio.getMagnitude(0, sampleCount) > minimumAudiblePeak,
+                  "The initial valid beat must be audible") &&
+           expect(rejectedAudio.getMagnitude(0, sampleCount) == 0.0F,
+                  "Out-of-range host timing must reject scheduling and clear click tails") &&
+           expect(recoveredAudio.getMagnitude(0, sampleCount) > minimumAudiblePeak,
+                  "Valid timing after extreme PPQ must render a new click");
+}
+
 bool testSchedulerOverflowProducesSilence()
 {
     tempoflow::plugin::TempoFlowAudioProcessor processor;
@@ -772,8 +806,9 @@ int main()
     const bool passed =
         testIdentityAndCapabilities() && testBusLayout() && testSilentProcessing() &&
         testScheduledClickStartsAtTheExactSample() && testStoppedTransportClearsClickTail() &&
-        testNegativeHostTimingIsRejected() && testSchedulerOverflowProducesSilence() &&
-        testPresetPatternAndMasterVolumeAreApplied() && testTripletsUseNormalClicksAndMutedBeatsStaySilent() &&
+        testNegativeHostTimingIsRejected() && testExtremeHostTimingClearsClickTail() &&
+        testSchedulerOverflowProducesSilence() && testPresetPatternAndMasterVolumeAreApplied() &&
+        testTripletsUseNormalClicksAndMutedBeatsStaySilent() &&
         testSupportedGroupingPatternsPromoteNeutralGroupStarts() && testExplicitRolesOverrideGroupingPromotion() &&
         testHostMeterMismatchDisablesGroupingPromotion() && testGroupingResetsAtTheNextBarBoundary() &&
         testThreeQuarterMeterWrapsToTheNextBarWithoutSilencing() &&

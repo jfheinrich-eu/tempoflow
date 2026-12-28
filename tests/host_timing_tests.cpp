@@ -1,3 +1,4 @@
+#include "timing/BeatOrdinal.h"
 #include "timing/BeatScheduler.h"
 
 #include <array>
@@ -32,6 +33,105 @@ HostTiming makeTiming(double ppqPosition, double lastBarStartPpq, std::int64_t s
                       int denominator = 4)
 {
     return {true, bpm, numerator, denominator, ppqPosition, lastBarStartPpq, samplePosition, sampleRate, blockSize};
+}
+
+auto testCheckedOrdinalConversion() -> bool
+{
+    using tempoflow::timing::detail::tryCeilToInt64;
+    using Int64Limits = std::numeric_limits<std::int64_t>;
+    const auto upperBound = std::ldexp(1.0, Int64Limits::digits);
+    const auto lowerBound = -upperBound;
+    constexpr auto adjacentStep = std::int64_t{1} << (Int64Limits::digits - std::numeric_limits<double>::digits);
+    constexpr double withinRoundingTolerance = 1.0e-10;
+    constexpr double outsideRoundingTolerance = 1.0e-6;
+    constexpr std::int64_t unchangedOutput = 42;
+
+    struct AcceptedConversion
+    {
+        double input;
+        std::int64_t expected;
+    };
+    const std::array accepted{
+        AcceptedConversion{lowerBound, Int64Limits::min()},
+        AcceptedConversion{std::nextafter(lowerBound, 0.0), Int64Limits::min() + adjacentStep},
+        AcceptedConversion{std::nextafter(upperBound, 0.0), Int64Limits::max() - (adjacentStep - 1)},
+        AcceptedConversion{2.0 + withinRoundingTolerance, 2},
+        AcceptedConversion{2.0 - withinRoundingTolerance, 2},
+        AcceptedConversion{2.0 + outsideRoundingTolerance, 3},
+        AcceptedConversion{-2.0 - outsideRoundingTolerance, -2}};
+
+    bool passed = true;
+    for (const auto &test : accepted)
+    {
+        auto actual = unchangedOutput;
+        const auto converted = tryCeilToInt64(test.input, actual);
+        passed &= expect(converted && actual == test.expected, "A representable ordinal must convert exactly");
+    }
+
+    constexpr auto infinity = std::numeric_limits<double>::infinity();
+    const std::array rejected{
+        upperBound, std::nextafter(upperBound, infinity),    std::nextafter(lowerBound, -infinity), infinity,
+        -infinity,  std::numeric_limits<double>::quiet_NaN()};
+    for (const auto input : rejected)
+    {
+        auto actual = unchangedOutput;
+        const auto converted = tryCeilToInt64(input, actual);
+        passed &= expect(!converted && actual == unchangedOutput,
+                         "A non-representable ordinal must be rejected without modifying the output");
+    }
+
+    return passed;
+}
+
+auto testExtremeHostPpqFailsSilentlyAndResetsContinuity() -> bool
+{
+    constexpr auto infinity = std::numeric_limits<double>::infinity();
+    const auto upperBound = std::ldexp(1.0, std::numeric_limits<std::int64_t>::digits);
+    const auto collapsedQuarterGrid = std::ldexp(1.0, std::numeric_limits<double>::digits);
+    struct InvalidGrid
+    {
+        double position;
+        double barStart;
+        int subdivisions;
+    };
+    const std::array invalidGrids{InvalidGrid{upperBound, 0.0, 1},
+                                  InvalidGrid{std::nextafter(upperBound, infinity), 0.0, 1},
+                                  InvalidGrid{std::nextafter(upperBound, 0.0), 0.0, 1},
+                                  InvalidGrid{upperBound, upperBound, 1},
+                                  InvalidGrid{collapsedQuarterGrid, collapsedQuarterGrid, 1},
+                                  InvalidGrid{collapsedQuarterGrid, collapsedQuarterGrid, 3},
+                                  InvalidGrid{upperBound, 0.0, 3},
+                                  InvalidGrid{infinity, 0.0, 1},
+                                  InvalidGrid{-infinity, 0.0, 1},
+                                  InvalidGrid{std::numeric_limits<double>::quiet_NaN(), 0.0, 1}};
+
+    constexpr auto quarterNoteSamples = static_cast<int>(secondsPerMinute * defaultSampleRate / defaultBpm);
+    bool passed = true;
+    for (const auto &grid : invalidGrids)
+    {
+        BeatScheduler scheduler;
+        const auto initial = scheduler.schedule(makeTiming(0.0, 0.0, 0, quarterNoteSamples));
+        const auto rejected = scheduler.schedule(
+            makeTiming(grid.position, grid.barStart, quarterNoteSamples, defaultBlockSize), grid.subdivisions);
+        const auto recovered = scheduler.schedule(makeTiming(1.0, 0.0, quarterNoteSamples, defaultBlockSize));
+
+        passed &= expect(initial.hostTimingValid && initial.beats.size() == 1, "The initial beat must be scheduled");
+        passed &= expect(!rejected.hostTimingValid && rejected.beats.empty() && !rejected.beats.overflowed(),
+                         "An extreme or non-representable PPQ grid must be rejected without events");
+        passed &= expect(recovered.hostTimingValid && recovered.transportDiscontinuity && recovered.beats.size() == 1 &&
+                             recovered.beats[0].sampleOffset == 0 && recovered.beats[0].beatNumber == 2,
+                         "Valid timing must recover at its first beat after invalid PPQ");
+    }
+
+    // A neighboring representable quarter grid must not be rejected solely
+    // because its absolute position is large.
+    BeatScheduler scheduler;
+    const auto representableGrid = std::nextafter(collapsedQuarterGrid, 0.0);
+    const auto valid = scheduler.schedule(makeTiming(representableGrid, representableGrid, 0, defaultBlockSize));
+    passed &= expect(valid.hostTimingValid && valid.beats.size() == 1 && valid.beats[0].sampleOffset == 0,
+                     "A representable large quarter grid must still schedule a beat");
+
+    return passed;
 }
 
 bool testStoppedAndInvalidTimingProduceNoEvents()
@@ -323,7 +423,8 @@ bool testUnsupportedSubdivisionCountProducesNoEvents()
 
 int main()
 {
-    const bool passed = testStoppedAndInvalidTimingProduceNoEvents() && testBeatAtBlockStart() &&
+    const bool passed = testCheckedOrdinalConversion() && testExtremeHostPpqFailsSilentlyAndResetsContinuity() &&
+                        testStoppedAndInvalidTimingProduceNoEvents() && testBeatAtBlockStart() &&
                         testHalfOpenBlockBoundary() && testMultipleBeatsAndBarWrap() &&
                         testCompoundMeterUsesDenominatorBeatLength() && testThreeQuarterMeterWrapsToTheNextBarStart() &&
                         testMidBarStartAndSeek() && testTripletSubdivisionsAreScheduledAtEvenSampleOffsets() &&
