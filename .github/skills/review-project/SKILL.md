@@ -48,6 +48,14 @@ Perform everything required by `/sec-review`, including a concise threat model c
 
 Do not expose secret values. Run safe read-only security checks when available.
 
+### Security checks for Phase 0 and later reviews
+
+Within the review scope, check preset and host state size limits, numeric bounds, ownership, failure atomicity and audio-thread safety against negative tests and available sanitizer results. Separate JUCE advisories from first-party findings. Reassess storage, imports, caching and authentication if browser or network functionality enters scope.
+
+Check workflow permissions, isolation of untrusted changes from secrets and publishing, external action SHA pins, dependency provenance, and artifact verification within scope. Record evidence and unavailable checks separately. Never include secret values or sensitive reproduction details in reports. Follow SECURITY.md for private disclosure.
+
+For release readiness, apply the following rule. Before creating the first release (including a draft or pre-release), verify that [Phase 0 issue #77](https://github.com/jfheinrich-eu/tempoflow/issues/77) is closed with explicit maintainer approval for the exact source commit and installer SHA-256. Missing evidence, unresolved security blockers or a changed candidate block release creation. Repeat affected checks and renew approval after changes. A partial review cannot establish readiness.
+
 ## Documentation synchronization
 
 Review every project documentation file matching both scopes:
