@@ -18,6 +18,14 @@ Explicitly verify that the declared compiler generation, architecture, Windows S
 
 Run safe read-only checks and relevant Debug and Release builds or tests when available. Do not modify files. Do not infer a defect from a configuration convention without confirming the tool's documented behavior.
 
+### Security checks for Phase 0 and later reviews
+
+Within the review scope, check preset and host state size limits, numeric bounds, ownership, failure atomicity and audio-thread safety against negative tests and available sanitizer results. Separate JUCE advisories from first-party findings. Reassess storage, imports, caching and authentication if browser or network functionality enters scope.
+
+Check workflow permissions, isolation of untrusted changes from secrets and publishing, external action SHA pins, dependency provenance, and artifact verification within scope. Record evidence and unavailable checks separately. Never include secret values or sensitive reproduction details in reports. Follow SECURITY.md for private disclosure.
+
+For release readiness, apply the following rule. Before creating the first release (including a draft or pre-release), verify that [Phase 0 issue #77](https://github.com/jfheinrich-eu/tempoflow/issues/77) is closed with explicit maintainer approval for the exact source commit and installer SHA-256. Missing evidence, unresolved security blockers or a changed candidate block release creation. Repeat affected checks and renew approval after changes. A partial review cannot establish readiness.
+
 Report only actionable findings, ordered by severity: P0 release-blocking or destructive; P1 high-impact correctness, real-time, compatibility, or security defect; P2 material maintainability, test, or reliability issue; P3 low-impact improvement.
 
 For each finding, provide a concise title, exact file and line, evidence, impact, and recommended correction. Then list open questions, checks performed, checks not performed, and a short conclusion. If no findings exist, say so explicitly and identify residual test gaps.

@@ -3,6 +3,10 @@
 Status: accepted candidate, not published. Preparation only; no release
 authorization is implied by closing the MVP implementation milestone.
 
+## Phase 0 security approval
+
+- [ ] Before creating the first release (including a draft or pre-release), verify that [Phase 0 issue #77](https://github.com/jfheinrich-eu/tempoflow/issues/77) is closed with explicit maintainer approval for the exact source commit and installer SHA-256. Missing evidence, unresolved security blockers or a changed candidate block release creation. Repeat affected checks and renew approval after changes. Closure alone does not authorize publication.
+
 ## Baseline evidence
 
 - Verified source: `3826ce5f0272c213663f0b6a626ebed72fd29e24`.
