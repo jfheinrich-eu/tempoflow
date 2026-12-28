@@ -245,3 +245,38 @@ Ordinary Release CI and its required check retain their behavior.
 The Debug gate has a distinct name to avoid conflating the two
 configurations. Native ARM64 Debug evidence is still pending a successful
 dispatch and review of its logs; this implementation alone does not close #44.
+
+## Constant audit acceptance (2026-12-28)
+
+PR [#76](https://github.com/jfheinrich-eu/tempoflow/pull/76) merged as
+`18408c58b189124884f1d37f466d4afee73ea8e8`. The ordinary
+[main Release CI](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52220711400)
+passed. The manual dispatch on the same revision,
+[CI #94](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52224538185),
+used `macos_configuration=Debug`.
+
+| Check | Result |
+| --- | --- |
+| Primary ARM64 runner allocation | Cancelled before execution; classifier confirmed capacity failure |
+| Native ARM64 retry / Universal Debug configure and build | PASS |
+| Debug CTest | PASS, 7/7 |
+| Toolchain check | PASS |
+| Mach-O architecture verification | PASS, arm64 and x86_64 |
+| Windows Release CTest and toolchain | PASS, 8/8 |
+| macos-universal-debug-acceptance | PASS, `Debug / arm64-retry` |
+| Overall workflow | Failure due to primary runner cancellation; Intel fallback skipped |
+
+[Issue #44](https://github.com/jfheinrich-eu/tempoflow/issues/44)
+is closed as completed after maintainer review. The 59 remaining
+independent test-fixture numerics are accepted under the documented
+exception; no production or CLI magic-number warnings remained at the
+audited candidate. Formatting and targeted constant-audit checks passed.
+The broader analysis is not warning-free (1,035 occurrences, 779 unique
+records in the #69 audit). The accepted scope exception and the remaining
+diagnostic triage are tracked in
+[issue #79](https://github.com/jfheinrich-eu/tempoflow/issues/79), with
+risk-relevant results subject to the mandatory
+[pre-release security sign-off #77](https://github.com/jfheinrich-eu/tempoflow/issues/77).
+This evidence closes the constant audit only; it is not host or public
+release qualification. No tag, release, installer deployment or change
+to the installed plug-in was performed.
