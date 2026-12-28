@@ -94,6 +94,31 @@ foreach ($name in $conditions.Keys) {
     Assert-Equal $conditionMatch.Groups[1].Value $conditions[$name] "$name scheduling condition"
 }
 
+# The workflow may select Debug only through manual dispatch. Every attempt
+# must use the same validated choice, and Debug must not replace the required
+# Release acceptance check used by bot approval.
+$configurationInput = '${{ inputs.macos_configuration || ''Release'' }}'
+Assert-Equal ([regex]::Matches($workflow, '(?m)^          configuration: ' + [regex]::Escape($configurationInput) + '\r?$').Count) 3 'all macOS attempts receive the same configuration'
+Assert-Equal ([regex]::Matches($workflow, '(?m)^          MACOS_CONFIGURATION: ' + [regex]::Escape($configurationInput) + '\r?$').Count) 1 'acceptance uses the selected configuration'
+$acceptanceName = '${{ inputs.macos_configuration == ''Debug'' && ''macos-universal-debug-acceptance'' || ''macos-universal-acceptance'' }}'
+Assert-Equal ([regex]::Matches($workflow, '(?m)^    name: ' + [regex]::Escape($acceptanceName) + '\r?$').Count) 1 'Debug has a distinct acceptance check'
+Assert-Equal ([regex]::Matches($workflow, '(?m)^        default: Release\r?$').Count) 1 'manual dispatch defaults to Release'
+Assert-Equal ([regex]::Matches($workflow, '(?m)^        type: choice\r?$').Count) 1 'manual configuration is a choice'
+
+$root = Split-Path -Parent $PSScriptRoot
+$presets = Get-Content -LiteralPath (Join-Path $root 'CMakePresets.json') -Raw | ConvertFrom-Json
+foreach ($configuration in @('Release', 'Debug')) {
+    $presetName = 'macos-universal-' + $configuration.ToLowerInvariant()
+    $configurePreset = @($presets.configurePresets | Where-Object name -CEQ $presetName)
+    $buildPreset = @($presets.buildPresets | Where-Object name -CEQ $presetName)
+    $testPreset = @($presets.testPresets | Where-Object name -CEQ $presetName)
+    Assert-Equal $configurePreset.Count 1 "$configuration configure preset exists"
+    Assert-Equal $configurePreset[0].binaryDir ('${sourceDir}/build/' + $presetName) "$configuration build directory"
+    Assert-Equal $buildPreset[0].configuration $configuration "$configuration build preset configuration"
+    Assert-Equal $testPreset[0].configuration $configuration "$configuration test preset configuration"
+    Assert-Equal $configurePreset[0].cacheVariables.CMAKE_OSX_ARCHITECTURES 'arm64;x86_64' "$configuration Universal architectures"
+}
+
 # Exercise the exact API resolver without credentials or network.
 $script:jobFixture = New-CapacityJob
 $script:mockApiError = $false

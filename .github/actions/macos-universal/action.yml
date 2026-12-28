@@ -4,6 +4,10 @@ inputs:
   expected-architecture:
     description: Expected native CPU architecture
     required: true
+  configuration:
+    description: CMake build configuration (Release or Debug)
+    required: false
+    default: Release
 runs:
   using: composite
   steps:
@@ -15,20 +19,46 @@ runs:
         actual_architecture=$(uname -m)
         echo "Native architecture: $actual_architecture"
         [[ "$actual_architecture" == "$EXPECTED_ARCHITECTURE" ]]
+    - name: Select build configuration
+      id: configuration
+      shell: bash
+      env:
+        BUILD_CONFIGURATION: ${{ inputs.configuration }}
+      run: |
+        case "$BUILD_CONFIGURATION" in
+          Release) preset=macos-universal-release ;;
+          Debug) preset=macos-universal-debug ;;
+          *)
+            echo "Unexpected macOS build configuration." >&2
+            exit 1
+            ;;
+        esac
+        echo "configuration=$BUILD_CONFIGURATION" >> "$GITHUB_OUTPUT"
+        echo "preset=$preset" >> "$GITHUB_OUTPUT"
+        echo "Building macOS Universal $BUILD_CONFIGURATION ($preset)"
     - name: Configure
       shell: bash
-      run: cmake --preset macos-universal-release
+      env:
+        PRESET: ${{ steps.configuration.outputs.preset }}
+      run: cmake --preset "$PRESET"
     - name: Build
       shell: bash
-      run: cmake --build --preset macos-universal-release
+      env:
+        PRESET: ${{ steps.configuration.outputs.preset }}
+      run: cmake --build --preset "$PRESET"
     - name: Test
       shell: bash
-      run: ctest --preset macos-universal-release
+      env:
+        PRESET: ${{ steps.configuration.outputs.preset }}
+      run: ctest --preset "$PRESET"
     - name: Run toolchain check
       shell: bash
+      env:
+        PRESET: ${{ steps.configuration.outputs.preset }}
+        BUILD_CONFIGURATION: ${{ steps.configuration.outputs.configuration }}
       run: |
         toolchain_check=$(find \
-          build/macos-universal-release/TempoFlowToolchainCheck_artefacts/Release \
+          "build/$PRESET/TempoFlowToolchainCheck_artefacts/$BUILD_CONFIGURATION" \
           -type f -perm -111 -print -quit)
         if [[ -z "$toolchain_check" ]]; then
           echo "TempoFlow toolchain check executable was not found." >&2
@@ -37,8 +67,11 @@ runs:
         "$toolchain_check"
     - name: Verify universal Mach-O binaries
       shell: bash
+      env:
+        PRESET: ${{ steps.configuration.outputs.preset }}
+        BUILD_CONFIGURATION: ${{ steps.configuration.outputs.configuration }}
       run: |
-        plugin_binary="build/macos-universal-release/TempoFlowPlugin_artefacts/Release/VST3/TempoFlow.vst3/Contents/MacOS/TempoFlow"
+        plugin_binary="build/$PRESET/TempoFlowPlugin_artefacts/$BUILD_CONFIGURATION/VST3/TempoFlow.vst3/Contents/MacOS/TempoFlow"
         if [[ ! -f "$plugin_binary" ]]; then
           echo "TempoFlow VST3 executable was not found: $plugin_binary" >&2
           exit 1
@@ -51,8 +84,8 @@ runs:
             echo "$binary: $(lipo "$binary" -archs)"
             verified=$((verified + 1))
           fi
-        done < <(find build/macos-universal-release \
-          -path '*_artefacts/Release/*' -type f -perm -111 -print0)
+        done < <(find "build/$PRESET" \
+          -path "*_artefacts/$BUILD_CONFIGURATION/*" -type f -perm -111 -print0)
 
         if [[ $verified -eq 0 ]]; then
           echo "No project Mach-O executables were found for architecture verification." >&2

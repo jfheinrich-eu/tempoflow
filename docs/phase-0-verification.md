@@ -226,3 +226,22 @@ as passed without evidence.
 The constant audit follow-up was merged in [PR #69](https://github.com/jfheinrich-eu/tempoflow/pull/69) as `d7adf34f82a8b0ba27aac1e9fc394d364a600624`. PR [CI #87](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52134828089) passed Windows (8/8), native ARM64 macOS Universal Release (7/7 and both Mach-O slices), macOS acceptance, Commit Policy, CodeQL and Coverage. The post-merge [CI #88](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52142585241), CodeQL and Coverage also passed. Retry and Intel fallback were skipped on both runs because the primary runner succeeded. The recovery path remains policy-tested, not live-proven under a new allocation failure.
 
 The maintainer selected on-demand GitHub CI for the outstanding macOS Debug check and approved preparing the Phase 0 closure and Windows MVP pre-release strategy. The Debug workflow and run, #44 acceptance, remaining diagnostic triage, #5 dependency decision and exact final release-artifact qualification remain open. No tag or public package has been created. See the [publication checklist](vst3-0.1.0-publication-checklist.md).
+
+## On-demand macOS Debug verification (2026-12-28)
+
+PR [#72](https://github.com/jfheinrich-eu/tempoflow/pull/72) supplied the
+first live evidence of successful ARM64 recovery in
+[CI run 52168102043](https://github.com/jfheinrich-eu/tempoflow/actions/runs/52168102043).
+The primary allocation was cancelled before a runner or steps were
+assigned, with the expected capacity annotations. The retry completed
+the native ARM64 Universal Release build, tests and toolchain checks;
+the aggregate result was `arm64-retry`. Intel fallback was not needed.
+The overall workflow remained unsuccessful because of the primary
+cancellation; the acceptance check and bot approval succeeded.
+
+The manual Debug dispatch reuses this policy and the existing Debug
+presets. See [on-demand macOS Debug verification](pull-request-policy.md#on-demand-macos-debug-verification).
+Ordinary Release CI and its required check retain their behavior.
+The Debug gate has a distinct name to avoid conflating the two
+configurations. Native ARM64 Debug evidence is still pending a successful
+dispatch and review of its logs; this implementation alone does not close #44.
