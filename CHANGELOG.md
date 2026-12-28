@@ -6,6 +6,8 @@ All notable changes to TempoFlow will be documented here. The format follows [Ke
 
 ### Changed
 
+- Added on-demand macOS Universal Debug CI using the existing bounded runner recovery and a distinct Debug acceptance check.
+
 - Refreshed the project overview, documentation dashboard, kickoff and website for the accepted MVP baseline and the 0.2.0 roadmap.
 
 - Clarified preset slot sentinels, typed size calculations, calendar constants, limit diagnostics, and shared test fixtures without changing existing contracts.

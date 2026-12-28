@@ -110,8 +110,8 @@ jobs, use GitHub's documented
 A concurrent operator cancellation remains a live acceptance case.
 
 All attempts use the [same composite action](../.github/actions/macos-universal/action.yml):
-assert native architecture, configure and build Universal Release, run
-CTest and toolchain verification, and verify both Mach-O slices using
+assert native architecture, configure and build the selected Universal
+configuration, run CTest and toolchain verification, and verify both Mach-O slices using
 `lipo`. Windows runs independently, without being repeated by this path.
 The [policy](../scripts/macos-ci-policy.ps1) is exercised by
 [regression tests](../tests/macos-ci-policy.tests.ps1) in Windows CI.
@@ -136,3 +136,27 @@ scheduler behavior. If no further capacity incident occurs, the alternate
 paths remain fixture-tested rather than live-proven. Requiring the stable
 acceptance check in the repository ruleset is a separate configuration
 decision after the workflow is deployed and verified.
+
+### On-demand macOS Debug verification
+
+Ordinary push and pull-request CI uses Release. The manual CI dispatch has
+a `macos_configuration` choice (Release by default or Debug). To collect
+native Debug evidence for an approved revision on `main`:
+
+```powershell
+gh workflow run ci.yml --ref main -f macos_configuration=Debug
+```
+
+All macOS attempts use the same configuration and unchanged capacity
+classification, retry and fallback conditions. The composite action
+accepts only Release or Debug and selects the matching CMake configure,
+build and test presets, toolchain executable and Mach-O artifact paths.
+Windows still runs its normal Release build and installer checks.
+
+The Debug gate is named `macos-universal-debug-acceptance`; the
+required Release check remains `macos-universal-acceptance`. This prevents
+a manual Debug run from satisfying or replacing the Release check used by
+bot approval. The gate summary identifies the configuration and accepted
+runner path. For #44, record the exact revision and successful native
+ARM64 Debug path, not merely an Intel fallback or a green Release check.
+A Debug run is neither a public release nor a host-qualification test.

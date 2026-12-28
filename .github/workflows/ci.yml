@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos_configuration:
+        description: macOS build configuration (ordinary CI remains Release)
+        type: choice
+        required: true
+        default: Release
+        options:
+          - Release
+          - Debug
 
 permissions:
   contents: read
@@ -73,6 +82,7 @@ jobs:
         uses: ./.github/actions/macos-universal
         with:
           expected-architecture: arm64
+          configuration: ${{ inputs.macos_configuration || 'Release' }}
 
   # Live capacity failures returned abandoned in needs.job.result and
   # cancelled in the REST API. Both context results require exact API evidence.
@@ -118,6 +128,7 @@ jobs:
         uses: ./.github/actions/macos-universal
         with:
           expected-architecture: arm64
+          configuration: ${{ inputs.macos_configuration || 'Release' }}
 
   classify-macos-retry:
     needs: macos-retry
@@ -161,9 +172,11 @@ jobs:
         uses: ./.github/actions/macos-universal
         with:
           expected-architecture: x86_64
+          configuration: ${{ inputs.macos_configuration || 'Release' }}
 
   macos-universal-acceptance:
-    name: macos-universal-acceptance
+    # Debug evidence must never satisfy or replace the required Release check.
+    name: ${{ inputs.macos_configuration == 'Debug' && 'macos-universal-debug-acceptance' || 'macos-universal-acceptance' }}
     needs: [macos-primary, classify-macos-primary, macos-retry, classify-macos-retry, macos-intel]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -176,6 +189,7 @@ jobs:
       - name: Require a complete successful macOS build and test
         shell: pwsh
         env:
+          MACOS_CONFIGURATION: ${{ inputs.macos_configuration || 'Release' }}
           PRIMARY_RESULT: ${{ needs.macos-primary.result }}
           PRIMARY_CLASSIFIER: ${{ needs.classify-macos-primary.result }}
           PRIMARY_CAPACITY: ${{ needs.classify-macos-primary.outputs.capacity }}
@@ -184,11 +198,16 @@ jobs:
           RETRY_CAPACITY: ${{ needs.classify-macos-retry.outputs.capacity }}
           INTEL_RESULT: ${{ needs.macos-intel.result }}
         run: |
+          if ($env:MACOS_CONFIGURATION -cnotin @('Release', 'Debug')) {
+            throw 'Unexpected macOS build configuration.'
+          }
           . ./scripts/macos-ci-policy.ps1
           $result = Get-MacosAcceptance -Primary $env:PRIMARY_RESULT -PrimaryClassifier $env:PRIMARY_CLASSIFIER -PrimaryCapacity $env:PRIMARY_CAPACITY -Retry $env:RETRY_RESULT -RetryClassifier $env:RETRY_CLASSIFIER -RetryCapacity $env:RETRY_CAPACITY -Intel $env:INTEL_RESULT
           if ($result -eq 'failure') {
             throw 'No accepted macOS build and test path completed.'
           }
+          Write-Output "macOS configuration: $env:MACOS_CONFIGURATION"
+          "macOS configuration: $env:MACOS_CONFIGURATION" >> $env:GITHUB_STEP_SUMMARY
           Write-Output "macOS acceptance: $result"
           "macOS acceptance: $result" >> $env:GITHUB_STEP_SUMMARY
           if ($result -eq 'intel-fallback') {
